@@ -11,3 +11,5 @@ config/*.local.json
 data
 backups
 docs
+# Video files for the YouTube channel: not part of the app
+vid
