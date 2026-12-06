@@ -12,7 +12,7 @@ A self-hosted app for preparing for technical interviews around a full-time job:
 
 ## What it does
 
-- **Builds your routine from a short setup.** Choose a goal (SDE, frontend or backend interviews, GATE, competitive programming, a new skill, a career change), your deadline, work hours, commute, current and target sleep, study time and gym days. buZZprep generates a weekly routine, reminders, learning tracks with topics and resources, milestones and target companies. Everything stays editable.
+- **Builds your routine from a short setup.** Tell the setup chat about your goal (SDE, frontend or backend interviews, GATE, competitive programming, a new skill, a career change), deadline, work hours, sleep, study time and exercise in your own words; it asks again when an answer doesn't fit and never asks for your time zone. Without an AI provider the same setup runs as short forms. buZZprep generates a weekly routine that fits your day (nothing double-booked), reminders, learning tracks with topics and resources, milestones and target companies. Everything stays editable.
 - **Shows today at a glance.** A strip of the whole day, what's on now and next, one tap to start or finish a session.
 - **Adapts when life happens.** Mark a day as busy, low-energy or recovery and study blocks shrink or become optional, while work and sleep stay put. Missed sessions are never silently marked done: they wait for your decision, with free slots suggested.
 - **Moves your sleep gradually.** Shift bedtime 15 minutes earlier every few days until you reach your target, without touching your wake-up time.
@@ -56,7 +56,7 @@ npm run typecheck && npm run lint
 
 ## Your personal setup
 
-Your details (job, schedule, targets) are never part of the code. Either answer the setup wizard, or keep them in a config bundle such as `config/personal.local.json` (ignored by git) and import it from **Profile → Import configuration** or the command line. See [config/README.md](config/README.md).
+Your details (job, schedule, targets) are never part of the code. Either answer the setup chat (or the step-by-step forms), or keep them in a config bundle such as `config/personal.local.json` (ignored by git) and import it from **Profile → Import configuration** or the command line. See [config/README.md](config/README.md).
 
 ## Notifications on iPhone
 

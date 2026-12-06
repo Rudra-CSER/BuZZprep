@@ -49,6 +49,8 @@ export const onboardingAnswersSchema = z
           title: text(80).min(1),
           kind: z.enum(TRACK_KINDS),
           enabled: z.boolean(),
+          /** Topics for a track of your own (e.g. a suggested subject); template tracks have theirs. */
+          topics: z.array(text(120).min(1)).max(30).optional(),
         }),
       )
       .max(20),

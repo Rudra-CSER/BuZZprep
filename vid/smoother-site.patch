@@ -1,0 +1,1451 @@
+diff --git a/README.md b/README.md
+index 3937981..c993dbf 100644
+--- a/README.md
++++ b/README.md
+@@ -16,6 +16,9 @@ football game with a global leaderboard.
+   It times its own frames and, on a slower device, steps down by itself to a lighter version (a lower
+   resolution, or just the TV picture), so every visitor gets an opening that plays smoothly and always
+   ends in the site.
++- **Lite mode.** The rest of the page adapts too. A device that needed a lighter opening, or can't
++  hold a steady frame rate once the site is open, gets native scrolling, 3D at 30 fps and a still
++  film grain, with the same look.
+ - **An original chiptune soundtrack.** Seven songs synthesized live in the browser with the Web Audio
+   API, so there are no audio files.
+ - **PIXEL CUP '96.** A canvas football game with a broadcast camera, a radar and commentary. Points
+diff --git a/client/src/App.jsx b/client/src/App.jsx
+index ed66e39..ae10123 100644
+--- a/client/src/App.jsx
++++ b/client/src/App.jsx
+@@ -3,6 +3,7 @@ import { GameStateProvider, useActions } from './lib/state';
+ import { initMotion, lockScroll, prefersReduced, ScrollTrigger, unlockScroll } from './lib/motion';
+ import { useContent } from './lib/useContent';
+ import { useOffline } from './lib/useOffline';
++import { probeFrameRate } from './lib/perf';
+ import { sfx } from './lib/audio';
+ import { useMedia } from './lib/hooks';
+ import ErrorBoundary, { SectionCrash } from './components/ErrorBoundary';
+@@ -86,6 +87,9 @@ function Shell({ content: c }) {
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+ 
++  // auto performance mode: once the site is open, check that this device keeps up
++  useEffect(() => (boot === 'done' ? probeFrameRate() : undefined), [boot]);
++
+   useEffect(() => {
+     if (boot === 'done') {
+       unlockScroll('boot');
+diff --git a/client/src/components/Boot.jsx b/client/src/components/Boot.jsx
+index 6c54953..bed78e9 100644
+--- a/client/src/components/Boot.jsx
++++ b/client/src/components/Boot.jsx
+@@ -6,6 +6,7 @@ import { music } from '../lib/music';
+ import { createIntro } from '../intro/engine';
+ import { introSound } from '../intro/sound';
+ import { chooseTier, createMonitor, diag, rememberTier } from '../intro/quality';
++import { reportIntro } from '../lib/perf';
+ 
+ /**
+  * Opening: a 1999 bedroom rendered like a PS1 game.
+@@ -43,6 +44,7 @@ export default function Boot({ logo = 'RUDRA', servedFrom = '', onReveal, onExit
+   const api = useRef(null);
+   const tl = useRef(null);
+   const monitor = useRef(null);
++  const watchedFrom = useRef(0);
+   const startedAt = useRef(0);
+   const opened = useRef(false);
+   const exited = useRef(false);
+@@ -86,12 +88,22 @@ export default function Boot({ logo = 'RUDRA', servedFrom = '', onReveal, onExit
+   // every way out runs this once: remember what the device settled on, tidy the page classes
+   const finish = () => {
+     const final = monitor.current?.tier ?? plan.tier;
++    const healthy = !!monitor.current && monitor.current.healthy();
+     // only a run that was actually measured updates the memory (a skipped one leaves it to expire)
+-    if (monitor.current) rememberTier(final, { source: plan.source, healthy: monitor.current.healthy() });
+-    const html = document.documentElement;
+-    html.classList.remove('intro-lite');
+-    // a device that needed a lighter intro also gets the calmer page effects (no animated grain)
+-    html.classList.toggle('lite-fx', final === 'light' || final === 'simple' || (final === 'off' && plan.auto));
++    if (monitor.current) rememberTier(final, { source: plan.source, healthy });
++    document.documentElement.classList.remove('intro-lite');
++    // A device that needed a lighter intro also gets the lighter page (lib/perf.js sets html.lite-fx:
++    // still grain, native scrolling, 3D at 30 fps) unless the visitor picked PERFORMANCE FULL.
++    // It agrees with the intro's own memory: a remembered LIGHT that ran with room to spare (the
++    // intro tries FULL again next time) counts as fine. A step down is evidence at any time; "full
++    // was fine" counts only after the monitor's own settle-plus-window time (2.5 s) of real frames,
++    // not from a run skipped at once.
++    const retryFull = plan.source === 'memory' && final === plan.tier && healthy;
++    const weak = !retryFull && (final === 'light' || final === 'simple' || (final === 'off' && plan.auto));
++    const watched = performance.now() - watchedFrom.current >= 2500 && diag.fps > 0;
++    reportIntro(weak, {
++      measured: !!monitor.current && (plan.source === 'auto' || plan.source === 'memory') && (weak || watched || retryFull),
++    });
+     try {
+       sessionStorage.setItem('rudra.booted', '1');
+     } catch {
+@@ -263,6 +275,7 @@ export default function Boot({ logo = 'RUDRA', servedFrom = '', onReveal, onExit
+     try {
+       const mon = createMonitor({ tier: plan.tier, auto: plan.auto, onChange: onTier });
+       monitor.current = mon;
++      watchedFrom.current = performance.now();
+       api.current = createIntro(canvas.current, {
+         compact,
+         logo,
+diff --git a/client/src/components/CRTOverlay.jsx b/client/src/components/CRTOverlay.jsx
+index 4e6c53b..9c06b83 100644
+--- a/client/src/components/CRTOverlay.jsx
++++ b/client/src/components/CRTOverlay.jsx
+@@ -1,50 +1,46 @@
+ import { useEffect, useRef } from 'react';
+-import { prefersReduced } from '../lib/motion';
+ 
+-/** Scanlines + aperture mask + vignette + animated static (the "film grain" of a CRT). */
++// One tile of grain, made once: 64×64 cells, each with a random transparency, in white (for
++// dark palettes) and in black (for WHITE). Over the page at 2–3.5% it looks as strong as the
++// old grey noise canvas did (measured side by side), and CSS moves the tile on the GPU instead
++// of redrawing a canvas 15 times a second on the main thread.
++let tiles = null;
++function grainTiles() {
++  if (tiles) return tiles;
++  tiles = { white: '', black: '' };
++  try {
++    const c = document.createElement('canvas');
++    c.width = 64;
++    c.height = 64;
++    const ctx = c.getContext('2d');
++    if (!ctx) return tiles;
++    const img = ctx.createImageData(64, 64);
++    for (let i = 0; i < img.data.length; i += 4) img.data[i + 3] = (Math.random() * 256) | 0;
++    for (const [name, v] of [['black', 0], ['white', 255]]) {
++      for (let i = 0; i < img.data.length; i += 4) img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
++      ctx.putImageData(img, 0, 0);
++      tiles[name] = c.toDataURL();
++    }
++  } catch {
++    /* no canvas: no grain, the scanlines stay */
++  }
++  return tiles;
++}
++
++/** Scanlines + vignette + film grain: the CRT look. After mount nothing here runs on the main thread. */
+ export default function CRTOverlay() {
+-  const canvas = useRef(null);
++  const grain = useRef(null);
+ 
+   useEffect(() => {
+-    const c = canvas.current;
+-    const ctx = c.getContext('2d', { alpha: true });
+-    if (!ctx) return undefined; // no 2D canvas: keep the scanlines, skip the grain
+-    const W = 160;
+-    const H = 90;
+-    c.width = W;
+-    c.height = H;
+-    const img = ctx.createImageData(W, H);
+-    let raf = 0;
+-    let last = 0;
+-    const draw = () => {
+-      const d = img.data;
+-      for (let i = 0; i < d.length; i += 4) {
+-        const v = (Math.random() * 255) | 0;
+-        d[i] = v;
+-        d[i + 1] = v;
+-        d[i + 2] = v;
+-        d[i + 3] = 255;
+-      }
+-      ctx.putImageData(img, 0, 0);
+-    };
+-    // a device running the lighter intro keeps the grain still (it costs a full-screen repaint)
+-    const html = document.documentElement;
+-    const calm = () => html.classList.contains('intro-lite') || html.classList.contains('lite-fx');
+-    const loop = (t) => {
+-      raf = requestAnimationFrame(loop);
+-      if (t - last < 66 || document.hidden || calm()) return;
+-      last = t;
+-      draw();
+-    };
+-    draw();
+-    // phones get no animated grain: it reads as a dirty screen at that size
+-    if (!prefersReduced && !window.matchMedia('(max-width: 720px)').matches) raf = requestAnimationFrame(loop);
+-    return () => cancelAnimationFrame(raf);
++    const { white, black } = grainTiles();
++    if (!white || !grain.current) return;
++    grain.current.style.setProperty('--grain-white', `url(${white})`);
++    grain.current.style.setProperty('--grain-black', `url(${black})`);
+   }, []);
+ 
+   return (
+     <div className="crt" aria-hidden="true">
+-      <canvas ref={canvas} className="crt-noise" />
++      <div className="crt-noise" ref={grain} />
+       <div className="crt-lines" />
+       <div className="crt-vignette" />
+     </div>
+diff --git a/client/src/components/Cursor.jsx b/client/src/components/Cursor.jsx
+index c2f3f07..6f80ffa 100644
+--- a/client/src/components/Cursor.jsx
++++ b/client/src/components/Cursor.jsx
+@@ -2,11 +2,14 @@ import { useEffect, useRef } from 'react';
+ import { finePointer, prefersReduced } from '../lib/motion';
+ 
+ const INTERACTIVE = 'a, button, [data-cursor], label, summary, select';
++const SETTLED = 0.05; // px: closer than this counts as arrived
+ 
+ /**
+  * A pixel dot + a 4-bracket targeting reticle. The reticle trails with easing,
+  * stretches with velocity, and snaps around whatever you hover — like a
+  * 16-bit selection box. Hidden on touch devices.
++ * The animation loop only runs while something is moving: once the reticle has
++ * settled it stops, and the next mouse move or scroll wakes it again.
+  */
+ export default function Cursor() {
+   const dot = useRef(null);
+@@ -17,11 +20,15 @@ export default function Cursor() {
+     document.documentElement.classList.add('has-cursor');
+     const m = { x: innerWidth / 2, y: innerHeight / 2, vx: 0, vy: 0, seen: false };
+     const p = { x: m.x, y: m.y, w: 34, h: 34, rot: 0, sx: 1, sy: 1 };
++    const written = { dot: '', w: '', h: '', ret: '' };
+     let target = null;
+     let hidden = false;
+     let raf = 0;
+     const ease = prefersReduced ? 1 : 0.2;
+ 
++    const wake = () => {
++      if (!raf && m.seen) raf = requestAnimationFrame(tick);
++    };
+     const move = (e) => {
+       m.vx = e.clientX - m.x;
+       m.vy = e.clientY - m.y;
+@@ -34,6 +41,7 @@ export default function Cursor() {
+         dot.current.style.opacity = 1;
+         ret.current.style.opacity = 1;
+       }
++      wake();
+     };
+     const over = (e) => {
+       const el = e.target.closest?.(INTERACTIVE);
+@@ -43,6 +51,7 @@ export default function Cursor() {
+       target = text || el?.dataset?.cursor === 'free' ? null : el;
+       ret.current.classList.toggle('is-target', !!target);
+       ret.current.classList.toggle('is-hidden', hidden);
++      wake();
+     };
+     const down = () => ret.current.classList.add('is-down');
+     const up = () => ret.current.classList.remove('is-down');
+@@ -52,14 +61,22 @@ export default function Cursor() {
+       m.seen = false;
+     };
+ 
+-    const tick = () => {
+-      raf = requestAnimationFrame(tick);
+-      dot.current.style.transform = `translate3d(${m.x}px, ${m.y}px, 0)`;
++    // write a style only when it actually changed
++    const put = (key, el, prop, value) => {
++      if (written[key] === value) return;
++      written[key] = value;
++      el.style[prop] = value;
++    };
++
++    function tick() {
++      raf = 0;
++      put('dot', dot.current, 'transform', `translate3d(${m.x}px, ${m.y}px, 0)`);
+       let tx = m.x;
+       let ty = m.y;
+       let tw = 34;
+       let th = 34;
+-      if (target && target.isConnected) {
++      if (target && !target.isConnected) target = null;
++      if (target) {
+         const r = target.getBoundingClientRect();
+         tx = r.left + r.width / 2;
+         ty = r.top + r.height / 2;
+@@ -78,24 +95,47 @@ export default function Cursor() {
+       if (speed > 2 && !target) p.rot = Math.atan2(m.vy, m.vx);
+       m.vx *= 0.82;
+       m.vy *= 0.82;
++
++      const settled =
++        Math.abs(tx - p.x) < SETTLED &&
++        Math.abs(ty - p.y) < SETTLED &&
++        Math.abs(tw - p.w) < SETTLED &&
++        Math.abs(th - p.h) < SETTLED &&
++        Math.abs(p.sx - 1) < 0.001 &&
++        Math.abs(p.sy - 1) < 0.001 &&
++        speed < 0.05;
++      if (settled) {
++        Object.assign(p, { x: tx, y: ty, w: tw, h: th, sx: 1, sy: 1 });
++        m.vx = 0;
++        m.vy = 0;
++      }
++
+       const rot = target ? 0 : p.rot;
+-      ret.current.style.width = `${p.w}px`;
+-      ret.current.style.height = `${p.h}px`;
+-      ret.current.style.transform = `translate3d(${p.x - p.w / 2}px, ${p.y - p.h / 2}px, 0) rotate(${rot}rad) scale(${p.sx}, ${p.sy}) rotate(${-rot}rad)`;
+-    };
++      put('w', ret.current, 'width', `${p.w.toFixed(1)}px`);
++      put('h', ret.current, 'height', `${p.h.toFixed(1)}px`);
++      put(
++        'ret',
++        ret.current,
++        'transform',
++        `translate3d(${(p.x - p.w / 2).toFixed(2)}px, ${(p.y - p.h / 2).toFixed(2)}px, 0) rotate(${rot}rad) scale(${p.sx.toFixed(4)}, ${p.sy.toFixed(4)}) rotate(${-rot}rad)`,
++      );
++      if (!settled) raf = requestAnimationFrame(tick);
++    }
+ 
+     window.addEventListener('pointermove', move, { passive: true });
+     document.addEventListener('pointerover', over, { passive: true });
+     window.addEventListener('pointerdown', down);
+     window.addEventListener('pointerup', up);
++    // the page moving under a hovered button moves the button: follow it
++    window.addEventListener('scroll', wake, { passive: true });
+     document.documentElement.addEventListener('pointerleave', leave);
+-    raf = requestAnimationFrame(tick);
+     return () => {
+       cancelAnimationFrame(raf);
+       window.removeEventListener('pointermove', move);
+       document.removeEventListener('pointerover', over);
+       window.removeEventListener('pointerdown', down);
+       window.removeEventListener('pointerup', up);
++      window.removeEventListener('scroll', wake);
+       document.documentElement.removeEventListener('pointerleave', leave);
+       document.documentElement.classList.remove('has-cursor');
+     };
+diff --git a/client/src/components/Marquee.jsx b/client/src/components/Marquee.jsx
+index 21eb6c3..8f55249 100644
+--- a/client/src/components/Marquee.jsx
++++ b/client/src/components/Marquee.jsx
+@@ -19,7 +19,9 @@ export default function Marquee({ children, speed = 40, reverse = false, velocit
+     );
+     let base = 1;
+     let hover = 1;
+-    const apply = () => gsap.to(tw, { timeScale: base * hover, duration: 0.5, overwrite: true });
++    // one reusable tween eases the speed; nothing new is created per scroll frame
++    const setSpeed = gsap.quickTo(tw, 'timeScale', { duration: 0.5, ease: 'power1.out' });
++    const apply = () => setSpeed(base * hover);
+     const enter = () => {
+       hover = 0.28;
+       apply();
+@@ -31,7 +33,12 @@ export default function Marquee({ children, speed = 40, reverse = false, velocit
+     el.addEventListener('pointerenter', enter);
+     el.addEventListener('pointerleave', leave);
+     let st = null;
+-    let settle = null;
++    const settle = gsap
++      .delayedCall(0.18, () => {
++        base = 1;
++        apply();
++      })
++      .pause();
+     if (velocity) {
+       st = ScrollTrigger.create({
+         trigger: el,
+@@ -40,11 +47,7 @@ export default function Marquee({ children, speed = 40, reverse = false, velocit
+         onUpdate: (self) => {
+           base = 1 + Math.min(Math.abs(self.getVelocity()) / 350, 5);
+           apply();
+-          settle?.kill();
+-          settle = gsap.delayedCall(0.18, () => {
+-            base = 1;
+-            apply();
+-          });
++          settle.restart(true); // back to normal speed 0.18 s after scrolling stops
+         },
+       });
+     }
+@@ -53,9 +56,10 @@ export default function Marquee({ children, speed = 40, reverse = false, velocit
+     const io = new IntersectionObserver(([e]) => (e.isIntersecting ? tw.play() : tw.pause()));
+     io.observe(el);
+     return () => {
++      setSpeed.tween.kill();
+       tw.kill();
+       st?.kill();
+-      settle?.kill();
++      settle.kill();
+       ro.disconnect();
+       io.disconnect();
+       el.removeEventListener('pointerenter', enter);
+diff --git a/client/src/components/PauseMenu.jsx b/client/src/components/PauseMenu.jsx
+index 45716c4..be8a4f6 100644
+--- a/client/src/components/PauseMenu.jsx
++++ b/client/src/components/PauseMenu.jsx
+@@ -148,6 +148,16 @@ export default function PauseMenu({ mobile = false }) {
+         >
+           INTRO <b>{INTRO_NAMES[g.intro]}</b>
+         </button>
++        <button
++          type="button"
++          title="LITE: normal scrolling, 3D at 30 fps, still film grain. AUTO picks per device."
++          onClick={() => {
++            g.cyclePerf();
++            sfx.select();
++          }}
++        >
++          PERFORMANCE <b>{g.perf.mode === 'auto' ? `AUTO · ${g.perf.lite ? 'LITE' : 'FULL'}` : g.perf.mode.toUpperCase()}</b>
++        </button>
+       </div>
+       <p className="pause-foot pm-fade">TIP — TRY ↑ ↑ ↓ ↓ ← → ← → B A ANYWHERE</p>
+     </div>
+diff --git a/client/src/lib/motion.js b/client/src/lib/motion.js
+index 4d6b424..fee252d 100644
+--- a/client/src/lib/motion.js
++++ b/client/src/lib/motion.js
+@@ -3,6 +3,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
+ import { SplitText } from 'gsap/SplitText';
+ import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
+ import Lenis from 'lenis';
++import { isLite, subscribePerf } from './perf';
+ 
+ gsap.registerPlugin(ScrollTrigger, SplitText, ScrambleTextPlugin);
+ 
+@@ -15,17 +16,37 @@ export const finePointer = mq('(hover: hover) and (pointer: fine)');
+ export const nativeScrollDevice = mq('(pointer: coarse)') || mq('(max-width: 720px)');
+ 
+ export let lenis = null;
++let started = false;
+ const locks = new Set();
++const lenisTick = (t) => lenis?.raf(t * 1000);
+ 
+-export function initMotion() {
+-  if (lenis || prefersReduced || nativeScrollDevice) return;
++// Smooth (Lenis) scrolling on desktops; native scrolling on phones, with reduced motion,
++// and in lite mode (lib/perf.js), which can also switch on while the page is open.
++function startLenis() {
++  if (lenis || prefersReduced || nativeScrollDevice || isLite()) return;
+   lenis = new Lenis({ lerp: 0.1, smoothWheel: true, wheelMultiplier: 1, touchMultiplier: 1.4 });
+   lenis.on('scroll', ScrollTrigger.update);
+-  gsap.ticker.add((t) => lenis.raf(t * 1000));
++  gsap.ticker.add(lenisTick);
+   gsap.ticker.lagSmoothing(0);
+   if (locks.size) lenis.stop();
+ }
+ 
++function stopLenis() {
++  if (!lenis) return;
++  gsap.ticker.remove(lenisTick);
++  gsap.ticker.lagSmoothing(500, 33); // GSAP's default
++  lenis.destroy();
++  lenis = null;
++  ScrollTrigger.refresh();
++}
++
++export function initMotion() {
++  if (started) return;
++  started = true;
++  startLenis();
++  subscribePerf(({ lite }) => (lite ? stopLenis() : startLenis()));
++}
++
+ /** Reference-counted scroll lock (boot screen, pause menu, case file, game). */
+ export function lockScroll(reason) {
+   locks.add(reason);
+diff --git a/client/src/lib/perf.js b/client/src/lib/perf.js
+new file mode 100644
+index 0000000..db2ac1e
+--- /dev/null
++++ b/client/src/lib/perf.js
+@@ -0,0 +1,155 @@
++// Performance mode for the whole site: 'auto' (decided per device), 'full' or 'lite'.
++//
++// Lite mode keeps the look and drops the costly extras: native scrolling instead of smooth
++// scrolling, the 3D scenes at 30 fps, and a film grain that holds still. It is the same
++// `html.lite-fx` the opening has always set on devices that needed a lighter intro; now it
++// covers the whole page and the visitor can override it.
++//
++// In auto mode a device counts as weak when the last measurement (within a week) said so:
++//   · the opening (intro/quality.js) needed a lighter version than full: it stepped down, or the
++//     lighter version it remembered from an earlier visit still had no room to spare, or
++//   · the full site couldn't hold about 40 fps in the first seconds after it opened
++//     (measured only while lite is off, since lite is lighter and would always pass).
++// With no measurement yet, a device with 2 CPU cores or less, 2 GB of memory or less, or
++// Data Saver on starts in lite. A weak result applies at once; the opening's verdict applies
++// as the site opens; a good after-load result applies from the next visit, so the page never
++// changes character while someone is reading it.
++// The visitor's own pick (pause menu → PERFORMANCE) is kept in this browser.
++
++const MODES = ['auto', 'full', 'lite'];
++const KEY_MODE = 'rudra.perf';
++const KEY_SEEN = 'rudra.weak'; // { intro?: { weak, at }, probe?: { weak, at } }: what was measured
++const RECHECK_MS = 7 * 24 * 60 * 60 * 1000;
++
++const read = (key, fallback) => {
++  try {
++    const v = localStorage.getItem(key);
++    return v == null ? fallback : JSON.parse(v);
++  } catch {
++    return fallback;
++  }
++};
++const write = (key, value) => {
++  try {
++    localStorage.setItem(key, JSON.stringify(value));
++  } catch {
++    /* storage blocked: it lasts for this visit */
++  }
++};
++
++let mode = 'auto';
++let seen = {};
++let introNow = null; // this visit's opening said: true = weak, false = fine, null = no word yet
++let lite = false;
++const subscribers = new Set();
++
++function hardwareLooksWeak() {
++  if (typeof navigator === 'undefined') return false;
++  const cores = navigator.hardwareConcurrency || 8;
++  const memory = navigator.deviceMemory || 8; // GB, Chromium only
++  return cores <= 2 || memory <= 2 || navigator.connection?.saveData === true;
++}
++
++const fresh = (m) => m && typeof m.weak === 'boolean' && Date.now() - (m.at || 0) < RECHECK_MS;
++
++function looksWeak() {
++  const intro = introNow ?? (fresh(seen.intro) ? seen.intro.weak : null);
++  const probe = fresh(seen.probe) ? seen.probe.weak : null;
++  if (intro === null && probe === null) return hardwareLooksWeak();
++  return intro === true || probe === true;
++}
++
++function update() {
++  const next = mode === 'lite' || (mode === 'auto' && looksWeak());
++  if (next !== lite) {
++    lite = next;
++    document.documentElement.classList.toggle('lite-fx', lite);
++  }
++  const state = getPerf();
++  subscribers.forEach((fn) => fn(state));
++}
++
++/** Call once before the app renders: applies the saved choice (html.lite-fx) before first paint. */
++export function initPerf() {
++  const saved = read(KEY_MODE, 'auto');
++  mode = MODES.includes(saved) ? saved : 'auto';
++  const s = read(KEY_SEEN, {});
++  seen = s && typeof s === 'object' ? s : {};
++  lite = mode === 'lite' || (mode === 'auto' && looksWeak());
++  document.documentElement.classList.toggle('lite-fx', lite);
++}
++
++/** → { mode: 'auto' | 'full' | 'lite', lite: boolean } */
++export const getPerf = () => ({ mode, lite });
++export const isLite = () => lite;
++
++export function subscribePerf(fn) {
++  subscribers.add(fn);
++  return () => subscribers.delete(fn);
++}
++
++export function setPerfMode(next) {
++  if (!MODES.includes(next) || next === mode) return;
++  mode = next;
++  write(KEY_MODE, mode);
++  update();
++}
++
++export const nextPerfMode = (m) => MODES[(MODES.indexOf(m) + 1) % MODES.length];
++
++/**
++ * The opening has finished. `weak`: it ended on a lighter version than full. `measured`: the
++ * device decided that itself (rather than the visitor's INTRO pick). A measured verdict is kept
++ * for a week; a picked lighter intro calms the page for this visit only, as it always has.
++ */
++export function reportIntro(weak, { measured }) {
++  if (measured) {
++    seen = { ...seen, intro: { weak, at: Date.now() } };
++    write(KEY_SEEN, seen);
++    introNow = weak;
++  } else if (weak) introNow = true;
++  update();
++}
++
++function reportProbe(weak) {
++  seen = { ...seen, probe: { weak, at: Date.now() } };
++  write(KEY_SEEN, seen);
++  if (weak) update(); // a good result changes nothing now: it applies from the next visit
++}
++
++/**
++ * Watches the frame rate of the full site for a couple of seconds after it opens and reports the
++ * result (auto mode only, and only while lite is off). Weak = the typical frame takes longer than
++ * 25 ms (under 40 fps), or a quarter of the frames take longer than 34 ms. A hidden tab gives up
++ * without a verdict. Returns a cancel function.
++ */
++export function probeFrameRate({ delay = 1200, frames = 120, maxMs = 3000 } = {}) {
++  if (mode !== 'auto' || lite || typeof requestAnimationFrame === 'undefined') return () => {};
++  let raf = 0;
++  let last = 0;
++  let start = 0;
++  const gaps = [];
++
++  const finish = () => {
++    if (gaps.length < 8) return; // too little to judge
++    const sorted = [...gaps].sort((a, b) => a - b);
++    const median = sorted[Math.floor(sorted.length / 2)];
++    const slowShare = gaps.filter((g) => g > 34).length / gaps.length;
++    reportProbe(median > 25 || slowShare > 0.25);
++  };
++  const tick = (now) => {
++    if (document.hidden || lite) return; // hidden tab, or lite switched on meanwhile: no verdict
++    if (last) gaps.push(now - last);
++    else start = now;
++    last = now;
++    if (gaps.length >= frames || now - start > maxMs) return finish();
++    raf = requestAnimationFrame(tick);
++  };
++  const timer = setTimeout(() => {
++    if (!document.hidden) raf = requestAnimationFrame(tick);
++  }, delay);
++  return () => {
++    clearTimeout(timer);
++    cancelAnimationFrame(raf);
++  };
++}
+diff --git a/client/src/lib/pixelHover.js b/client/src/lib/pixelHover.js
+index 24d2fe0..58f9956 100644
+--- a/client/src/lib/pixelHover.js
++++ b/client/src/lib/pixelHover.js
+@@ -1,40 +1,90 @@
+ // Minecraft-style block hover for the pixel wordmarks (.pixeltext): the blocks under the
+ // mouse pop up and light up, the ones around them lift a little. One listener for the page.
++//
++// Kept cheap so it never stutters: each heading's block centres are read once, the mouse
++// position is converted into the heading's own coordinates (re-measured only after a scroll
++// or resize, or every frame for headings that move by themselves), and only the blocks whose
++// state actually changes get a class added or removed.
+ import { finePointer, prefersReduced } from './motion';
+ 
++const NEAR = 1; // .mc-up2: lifted a little
++const UNDER = 2; // .mc-up: under the cursor
++const CLASS = { [NEAR]: 'mc-up2', [UNDER]: 'mc-up' };
++
++// headings inside these move on their own (tilting box art, NO SIGNAL): measure every frame
++const MOVING = '.boxart, .ns-mark';
++
++const shapes = new WeakMap(); // svg → { rects, cx, cy, cell }
++
++function shapeOf(svg) {
++  const rects = svg.querySelectorAll('rect');
++  let s = shapes.get(svg);
++  if (s && s.rects.length === rects.length && s.rects[0] === rects[0]) return s;
++  const cx = new Float32Array(rects.length);
++  const cy = new Float32Array(rects.length);
++  rects.forEach((r, i) => {
++    cx[i] = r.x.baseVal.value + r.width.baseVal.value / 2;
++    cy[i] = r.y.baseVal.value + r.height.baseVal.value / 2;
++  });
++  s = { rects, cx, cy, cell: rects.length ? rects[0].width.baseVal.value : 1 };
++  shapes.set(svg, s);
++  return s;
++}
++
+ export function initPixelHover() {
+   if (prefersReduced || !finePointer) return;
+   let svg = null;
+-  let lit = [];
++  let moving = false;
++  let toUser = null; // screen → heading coordinates
++  let scale = 1; // screen px per heading unit
++  let lit = new Map(); // block index → NEAR | UNDER
+   let raf = 0;
+   let mx = 0;
+   let my = 0;
+ 
+-  const clear = () => {
+-    for (const r of lit) r.classList.remove('mc-up', 'mc-up2');
+-    lit = [];
++  const release = () => {
++    if (!svg) return;
++    const { rects } = shapeOf(svg);
++    for (const [i, state] of lit) rects[i].classList.remove(CLASS[state]);
++    lit = new Map();
++    svg.classList.remove('mc-hot');
++    svg = null;
++    toUser = null;
+   };
+ 
+-  // Block centres come from the SVG's own coordinates (one layout read per frame),
+-  // so the lifted blocks never feed back into the distances.
+   const apply = () => {
+     raf = 0;
+-    clear();
+-    const m = svg?.isConnected ? svg.getScreenCTM() : null;
+-    const rects = m ? svg.querySelectorAll('rect') : [];
+-    if (!rects.length) return;
+-    const cell = Math.max(4, rects[0].width.baseVal.value * m.a); // one block's width on screen
+-    const near = cell * 1.1;
+-    const around = cell * 2.6;
+-    for (const r of rects) {
+-      const cx = r.x.baseVal.value + r.width.baseVal.value / 2;
+-      const cy = r.y.baseVal.value + r.height.baseVal.value / 2;
+-      const d = Math.hypot(m.a * cx + m.c * cy + m.e - mx, m.b * cx + m.d * cy + m.f - my);
+-      if (d <= near) r.classList.add('mc-up');
+-      else if (d <= around) r.classList.add('mc-up2');
+-      else continue;
+-      lit.push(r);
++    if (!svg?.isConnected) return release();
++    if (!toUser || moving) {
++      const m = svg.getScreenCTM();
++      if (!m) return;
++      toUser = m.inverse();
++      scale = Math.hypot(m.a, m.b) || 1;
+     }
++    const { rects, cx, cy, cell } = shapeOf(svg);
++    const ux = toUser.a * mx + toUser.c * my + toUser.e;
++    const uy = toUser.b * mx + toUser.d * my + toUser.f;
++    const blockPx = Math.max(4, cell * scale); // one block's width on screen
++    const under = (blockPx * 1.1) / scale;
++    const near = (blockPx * 2.6) / scale;
++
++    const next = new Map();
++    for (let i = 0; i < cx.length; i++) {
++      const dx = cx[i] - ux;
++      if (dx > near || dx < -near) continue;
++      const dy = cy[i] - uy;
++      if (dy > near || dy < -near) continue;
++      const d = Math.hypot(dx, dy);
++      if (d <= under) next.set(i, UNDER);
++      else if (d <= near) next.set(i, NEAR);
++    }
++    for (const [i, state] of lit) {
++      if (next.get(i) !== state) rects[i].classList.remove(CLASS[state]);
++    }
++    for (const [i, state] of next) {
++      if (lit.get(i) !== state) rects[i].classList.add(CLASS[state]);
++    }
++    lit = next;
+   };
+ 
+   document.addEventListener(
+@@ -43,18 +93,22 @@ export function initPixelHover() {
+       if (e.pointerType === 'touch') return;
+       const target = e.target.closest?.('.pixeltext svg') || null;
+       if (target !== svg) {
+-        clear();
++        release();
++        if (!target) return;
+         svg = target;
++        moving = !!svg.closest(MOVING);
++        svg.classList.add('mc-hot');
+       }
+-      if (!svg) return;
+       mx = e.clientX;
+       my = e.clientY;
+       if (!raf) raf = requestAnimationFrame(apply);
+     },
+     { passive: true },
+   );
+-  document.documentElement.addEventListener('pointerleave', () => {
+-    clear();
+-    svg = null;
+-  });
++  const remeasure = () => {
++    toUser = null;
++  };
++  window.addEventListener('scroll', remeasure, { passive: true });
++  window.addEventListener('resize', remeasure);
++  document.documentElement.addEventListener('pointerleave', release);
+ }
+diff --git a/client/src/lib/state.jsx b/client/src/lib/state.jsx
+index 944d1e3..b6e9a36 100644
+--- a/client/src/lib/state.jsx
++++ b/client/src/lib/state.jsx
+@@ -1,6 +1,7 @@
+ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+ import { audioUnlocked, setSoundEnabled, sfx, unlockAudio } from './audio';
+ import { music as player } from './music';
++import { getPerf, nextPerfMode, setPerfMode, subscribePerf } from './perf';
+ 
+ const StateCtx = createContext(null);
+ const ActionsCtx = createContext(null);
+@@ -61,6 +62,7 @@ export function GameStateProvider({ children }) {
+   const [stage, setStage] = useState('1-1');
+   const [menuOpen, setMenuOpen] = useState(false);
+   const [toasts, setToasts] = useState([]);
++  const [perf, setPerf] = useState(getPerf); // { mode: auto | full | lite, lite }
+   const unlocked = useRef(new Set(load('ach', [])));
+   const visited = useRef(new Set());
+ 
+@@ -71,6 +73,8 @@ export function GameStateProvider({ children }) {
+ 
+   useEffect(() => save('music', music), [music]);
+ 
++  useEffect(() => subscribePerf(setPerf), []);
++
+   // the background soundtrack runs when sound + music are on and the browser has let audio start
+   useEffect(() => {
+     player.set(sound && music && audioReady);
+@@ -152,13 +156,14 @@ export function GameStateProvider({ children }) {
+   }, []);
+ 
+   const nextTrack = useCallback(() => player.next(), []);
++  const cyclePerf = useCallback(() => setPerfMode(nextPerfMode(getPerf().mode)), []);
+   const actions = useMemo(
+-    () => ({ setSound, setMusic, nextTrack, setCrt, setPalette, cyclePalette, cycleIntro, addScore, enterStage, setMenuOpen, toast, unlock }),
+-    [nextTrack, cyclePalette, cycleIntro, addScore, enterStage, toast, unlock],
++    () => ({ setSound, setMusic, nextTrack, setCrt, setPalette, cyclePalette, cycleIntro, cyclePerf, addScore, enterStage, setMenuOpen, toast, unlock }),
++    [nextTrack, cyclePalette, cycleIntro, cyclePerf, addScore, enterStage, toast, unlock],
+   );
+   const state = useMemo(
+-    () => ({ sound, music, track, crt, palette, intro, score, hi, stage, menuOpen, toasts }),
+-    [sound, music, track, crt, palette, intro, score, hi, stage, menuOpen, toasts],
++    () => ({ sound, music, track, crt, palette, intro, perf, score, hi, stage, menuOpen, toasts }),
++    [sound, music, track, crt, palette, intro, perf, score, hi, stage, menuOpen, toasts],
+   );
+   return (
+     <ActionsCtx.Provider value={actions}>
+diff --git a/client/src/lib/useStage.js b/client/src/lib/useStage.js
+index 017da4a..b0a70f3 100644
+--- a/client/src/lib/useStage.js
++++ b/client/src/lib/useStage.js
+@@ -1,26 +1,44 @@
+ import { useLayoutEffect } from 'react';
++import { ScrollTrigger } from './motion';
+ import { useActions } from './state';
+ 
+-// One shared, rAF-throttled tracker: the current stage is the section whose top
+-// is the lowest one still above the 55% line. Pinned sections sit at top 0 for
+-// the whole pin, so this stays correct through pins and after menu jumps.
++// One shared tracker for the HUD "STAGE" readout: the current stage is the section whose
++// top is the lowest one still above the 55% line. Pinned sections sit at top 0 for the
++// whole pin, so this stays correct through pins and after menu jumps.
++//
++// Section positions are measured once, and again only when the layout changes (a
++// ScrollTrigger refresh, a resize, the page growing or shrinking). Each scroll then just
++// compares numbers: reading positions on every scroll frame would make the browser
++// re-style the page halfway through the frame.
+ const entries = new Set();
+ let raf = 0;
+ let current = null;
+ let listening = false;
++let dirty = true;
++
++// While pinned, a section is fixed to the viewport; its pin-spacer keeps its place in the page.
++const anchor = (el) => (el.parentElement?.classList.contains('pin-spacer') ? el.parentElement : el);
++
++function measure() {
++  dirty = false;
++  const y = window.scrollY;
++  for (const e of entries) {
++    const el = e.ref.current;
++    e.top = el?.isConnected ? anchor(el).getBoundingClientRect().top + y : null;
++  }
++}
+ 
+ function evaluate() {
+   raf = 0;
+-  const line = window.innerHeight * 0.55;
++  if (dirty) measure();
++  const line = window.scrollY + window.innerHeight * 0.55;
+   let best = null;
+   let bestTop = -Infinity;
+   for (const e of entries) {
+-    const el = e.ref.current;
+-    if (!el) continue;
+-    const top = el.getBoundingClientRect().top;
+-    if (top <= line && top > bestTop) {
++    if (e.top == null) continue;
++    if (e.top <= line && e.top > bestTop) {
+       best = e;
+-      bestTop = top;
++      bestTop = e.top;
+     }
+   }
+   if (!best || best === current) return;
+@@ -35,19 +53,27 @@ function evaluate() {
+ const schedule = () => {
+   if (!raf) raf = requestAnimationFrame(evaluate);
+ };
++const remeasure = () => {
++  dirty = true;
++  schedule();
++};
++
++function listen() {
++  listening = true;
++  window.addEventListener('scroll', schedule, { passive: true });
++  window.addEventListener('resize', remeasure);
++  ScrollTrigger.addEventListener('refresh', remeasure); // pins were re-measured
++  new ResizeObserver(remeasure).observe(document.body); // content grew or shrank
++}
+ 
+ /** Registers a section for the HUD "STAGE" readout (first visit scores points, optional achievement). */
+ export function useStage(ref, code, onFirst) {
+   const { enterStage, unlock } = useActions();
+   useLayoutEffect(() => {
+-    const entry = { ref, code, onFirst, enterStage, unlock, fired: false };
++    const entry = { ref, code, onFirst, enterStage, unlock, fired: false, top: null };
+     entries.add(entry);
+-    if (!listening) {
+-      listening = true;
+-      window.addEventListener('scroll', schedule, { passive: true });
+-      window.addEventListener('resize', schedule);
+-    }
+-    schedule();
++    if (!listening) listen();
++    remeasure();
+     return () => {
+       entries.delete(entry);
+       if (current === entry) current = null;
+diff --git a/client/src/main.jsx b/client/src/main.jsx
+index 35c83c0..b2c85ec 100644
+--- a/client/src/main.jsx
++++ b/client/src/main.jsx
+@@ -12,6 +12,7 @@ import './styles/sections.css';
+ import './styles/game.css';
+ import './styles/mobile.css';
+ import App from './App';
++import { initPerf } from './lib/perf';
+ import { initPixelHover } from './lib/pixelHover';
+ 
+ // Apply saved palette before first paint to avoid a flash.
+@@ -23,5 +24,6 @@ try {
+   /* ignore */
+ }
+ 
++initPerf(); // lite or full, before anything starts animating
+ initPixelHover();
+ createRoot(document.getElementById('root')).render(<App />);
+diff --git a/client/src/mobile/MSkills.jsx b/client/src/mobile/MSkills.jsx
+index ab44621..503e1a9 100644
+--- a/client/src/mobile/MSkills.jsx
++++ b/client/src/mobile/MSkills.jsx
+@@ -47,12 +47,17 @@ export default function MSkills({ content, chapter, index, total }) {
+     };
+   }, []);
+ 
++  const tuneTl = useRef(null);
+   const tune = useCallback(() => {
+     if (prefersReduced || !contentEl.current) return;
+     const c = contentEl.current;
+-    gsap
+-      .timeline()
+-      .fromTo(staticEl.current, { autoAlpha: 0.95 }, { autoAlpha: 0, duration: 0.45, ease: 'steps(5)' }, 0)
++    const noise = staticEl.current;
++    tuneTl.current?.kill();
++    // the static only animates while it is on screen (it is hidden the rest of the time)
++    noise.classList.add('is-on');
++    tuneTl.current = gsap
++      .timeline({ onComplete: () => noise.classList.remove('is-on') })
++      .fromTo(noise, { autoAlpha: 0.95 }, { autoAlpha: 0, duration: 0.45, ease: 'steps(5)' }, 0)
+       .fromTo(screen.current, { filter: 'brightness(1.8)' }, { filter: 'brightness(1)', duration: 0.35, ease: 'power2.out' }, 0)
+       .add(pixelAssemble(c.querySelector('.mtv-title svg'), { spread: 10, duration: 0.65, amount: 0.3 }), 0.06)
+       .fromTo(c.querySelectorAll('.mtv-line .mask-inner'), { yPercent: 110 }, { yPercent: 0, duration: 0.75, ease: 'power4.out' }, 0.18)
+diff --git a/client/src/sections/PlayerArena.jsx b/client/src/sections/PlayerArena.jsx
+index 1b44a6a..85cc584 100644
+--- a/client/src/sections/PlayerArena.jsx
++++ b/client/src/sections/PlayerArena.jsx
+@@ -12,16 +12,22 @@ const N_EXPAND = 1; // timeline units spent zooming into the TV
+ // dark look on a light palette (styles/base.css); the TV itself is always a dark screen.
+ const setTvFull = (on) => document.documentElement.classList.toggle('tv-full', on);
+ 
++/** The live clock on its own, so only this text re-renders every second (not the whole TV). */
++function Clock({ timeZone }) {
++  return <time>{useClock(timeZone)}</time>;
++}
++
+ export default function PlayerArena({ content }) {
+   const root = useRef(null);
+   const stage = useRef(null);
+   const screen = useRef(null);
+   const stmts = useRef([]);
++  const fills = useRef([]);
++  const fillValue = useRef('');
+   const current = useRef(-2);
+   const trig = useRef(null);
+   const [fsAvailable] = useState(() => typeof document !== 'undefined' && !!document.fullscreenEnabled);
+   const [isFs, setIsFs] = useState(false);
+-  const clock = useClock(content.person.timezone);
+   const abilities = content.abilities;
+   const n = abilities.length;
+   const seen = useInView(root, { threshold: 0.3 });
+@@ -51,7 +57,13 @@ export default function PlayerArena({ content }) {
+   const setActive = (idx, local = 0) => {
+     const st = stage.current;
+     if (!st) return;
+-    st.style.setProperty('--sp', local.toFixed(3));
++    // the progress bar's value goes on the bars themselves (5 small elements), not on the
++    // whole TV, which would re-style everything inside it on every scroll frame
++    const v = local.toFixed(3);
++    if (v !== fillValue.current) {
++      fillValue.current = v;
++      for (const f of fills.current) f?.style.setProperty('--cap', v);
++    }
+     if (idx === current.current) return;
+     current.current = idx;
+     stmts.current.forEach((el, i) => {
+@@ -82,7 +94,7 @@ export default function PlayerArena({ content }) {
+ 
+       if (prefersReduced) {
+         // no zoom, no scroll-scrubbing: the TV is simply on, and ◀ ▶ step through abilities
+-        gsap.set(st, { '--ix': '0px', '--iy': '0px', '--b': '3px', '--r': '18px', '--zoom': 1 });
++        gsap.set(st, { '--tv-ix': '0px', '--tv-iy': '0px', '--tv-b': '3px', '--tv-r': '18px', '--tv-zoom': 1 });
+         gsap.set(root.current.querySelectorAll('.arena-head, .arena-big'), { autoAlpha: 0 });
+         setActive(0, 1);
+         return;
+@@ -113,8 +125,8 @@ export default function PlayerArena({ content }) {
+       });
+       tl.fromTo(
+         st,
+-        { '--ix': () => `${calc().ix}px`, '--iy': () => `${calc().iy}px`, '--b': '12px', '--r': '10px', '--zoom': 0.86 },
+-        { '--ix': '0px', '--iy': '0px', '--b': '3px', '--r': '18px', '--zoom': 1, duration: N_EXPAND, ease: 'power2.inOut' },
++        { '--tv-ix': () => `${calc().ix}px`, '--tv-iy': () => `${calc().iy}px`, '--tv-b': '12px', '--tv-r': '10px', '--tv-zoom': 0.86 },
++        { '--tv-ix': '0px', '--tv-iy': '0px', '--tv-b': '3px', '--tv-r': '18px', '--tv-zoom': 1, duration: N_EXPAND, ease: 'power2.inOut' },
+         0,
+       )
+         .to(root.current.querySelector('.arena-head'), { autoAlpha: 0, yPercent: -60, duration: N_EXPAND * 0.5 }, 0)
+@@ -225,7 +237,7 @@ export default function PlayerArena({ content }) {
+                 <PixelText lines={[ab.left]} reveal="power" spread={420} label={ab.left} />
+               </div>
+               <div className="ab-capsule" aria-hidden="true">
+-                <span className="cap-fill" />
++                <span className="cap-fill" ref={(el) => (fills.current[i] = el)} />
+               </div>
+               <div className="ab-right">
+                 <span className="mask">
+@@ -257,7 +269,7 @@ export default function PlayerArena({ content }) {
+           <div>
+             <dt>LOCATION</dt>
+             <dd>
+-              INDIA — <time>{clock}</time> IST
++              INDIA — <Clock timeZone={p.timezone} /> IST
+             </dd>
+           </div>
+           <div>
+diff --git a/client/src/styles/base.css b/client/src/styles/base.css
+index b0d91a2..718e3c0 100644
+--- a/client/src/styles/base.css
++++ b/client/src/styles/base.css
+@@ -120,8 +120,9 @@
+ :root[data-palette='white'] .crt-vignette {
+   background: radial-gradient(ellipse 120% 100% at 50% 50%, transparent 66%, rgba(64, 50, 24, 0.13) 100%);
+ }
++/* dark grain on paper: the black tile (CRTOverlay.jsx), as strong as the old grey noise here */
+ :root[data-palette='white'] .crt-noise {
+-  mix-blend-mode: multiply;
++  background-image: var(--grain-black, none);
+   opacity: 0.035;
+ }
+ :root[data-palette='white'] .quests.is-stacked .q-slide:nth-child(1) {
+@@ -242,8 +243,7 @@ html.has-cursor textarea {
+   margin-bottom: -0.08em;
+ }
+ .mask-inner {
+-  display: block;
+-  will-change: transform;
++  display: block; /* no permanent will-change: GSAP and the transitions promote it only while it moves */
+ }
+ .serif-i {
+   font-family: var(--font-serif);
+@@ -316,44 +316,53 @@ html.has-cursor textarea {
+ }
+ .pixeltext rect {
+   fill: currentColor;
++}
++/* Minecraft-style block hover (lib/pixelHover.js), only on the heading under the mouse,
++   so the hover's transitions never get in the way of the pixel animations elsewhere. */
++.pixeltext svg.mc-hot rect {
+   transform-box: fill-box;
+   transform-origin: center;
+   transition: transform 0.24s steps(3, end), fill 0.24s steps(2, end), filter 0.24s steps(2, end);
+ }
+-/* Minecraft-style block hover (lib/pixelHover.js) */
+-.pixeltext rect.mc-up {
++.pixeltext svg.mc-hot rect.mc-up {
+   fill: var(--accent);
+   transform: translateY(-55%) scale(1.08);
+   filter: drop-shadow(0 1px 0 #000) brightness(1.15);
+   transition: none;
+ }
+-.pixeltext rect.mc-up2 {
++.pixeltext svg.mc-hot rect.mc-up2 {
+   fill: color-mix(in srgb, var(--accent) 55%, currentColor);
+   transform: translateY(-22%);
+   transition: transform 0.08s steps(2, end), fill 0.08s steps(1, end);
+ }
++/* Power-on reveal: each pixel flickers on after its own delay (--d).
++   It animates fill-opacity, not opacity: an opacity animation gives every pixel its own
++   GPU layer (hundreds per heading), fill-opacity draws exactly the same without them.
++   "backwards" holds the first frame during the delay; after the last frame the
++   animation lets go, so nothing stays active once the heading is on. */
+ .pt-power rect {
+-  opacity: 0;
++  fill-opacity: 0;
+ }
+-.pt-power.is-static rect {
+-  opacity: 1;
++.pt-power.is-static rect,
++.pt-power.is-in rect {
++  fill-opacity: 1;
+ }
+ .pt-power.is-in rect {
+-  animation: px-on 0.36s steps(3, jump-none) forwards;
++  animation: px-on 0.36s steps(3, jump-none) backwards;
+   animation-delay: var(--d, 0ms);
+ }
+ @keyframes px-on {
+   0% {
+-    opacity: 0;
++    fill-opacity: 0;
+   }
+   34% {
+-    opacity: 1;
++    fill-opacity: 1;
+   }
+   67% {
+-    opacity: 0.3;
++    fill-opacity: 0.3;
+   }
+   100% {
+-    opacity: 1;
++    fill-opacity: 1;
+   }
+ }
+ .pt-rise svg {
+@@ -378,9 +387,10 @@ html.has-cursor textarea {
+     transition-duration: 0.001ms !important;
+     scroll-behavior: auto !important;
+   }
+-  .pt-power rect,
++  .pt-power rect {
++    fill-opacity: 1 !important;
++  }
+   .pt-rise .pt-ch {
+-    opacity: 1 !important;
+     transform: none !important;
+   }
+ }
+diff --git a/client/src/styles/mobile.css b/client/src/styles/mobile.css
+index 6afea9a..285242c 100644
+--- a/client/src/styles/mobile.css
++++ b/client/src/styles/mobile.css
+@@ -350,6 +350,8 @@ html.m-mode .cont-left .mch-no {
+   opacity: 0;
+   visibility: hidden;
+   pointer-events: none;
++}
++.mtv-static.is-on {
+   animation: static-shift 0.2s steps(4) infinite;
+ }
+ @keyframes static-shift {
+diff --git a/client/src/styles/sections.css b/client/src/styles/sections.css
+index 5f1b546..9171d91 100644
+--- a/client/src/styles/sections.css
++++ b/client/src/styles/sections.css
+@@ -267,47 +267,83 @@
+   z-index: 3;
+   white-space: nowrap;
+ }
++/* The TV's zoom values change on every scroll frame of the zoom-in. Registered as
++   non-inherited, they reach only the TV parts that ask for them (`inherit` below)
++   instead of re-styling the ~1,700 elements inside the TV on every frame. */
++@property --tv-ix {
++  syntax: '<length>';
++  inherits: false;
++  initial-value: 0px;
++}
++@property --tv-iy {
++  syntax: '<length>';
++  inherits: false;
++  initial-value: 0px;
++}
++@property --tv-b {
++  syntax: '<length>';
++  inherits: false;
++  initial-value: 0px;
++}
++@property --tv-r {
++  syntax: '<length>';
++  inherits: false;
++  initial-value: 0px;
++}
++@property --tv-zoom {
++  syntax: '<number>';
++  inherits: false;
++  initial-value: 1;
++}
+ .tv-stage {
+-  --ix: 21vw;
+-  --iy: 24vh;
+-  --b: 12px;
+-  --r: 10px;
+-  --zoom: 0.86;
+-  --sp: 0;
++  --tv-ix: 21vw;
++  --tv-iy: 24vh;
++  --tv-b: 12px;
++  --tv-r: 10px;
++  --tv-zoom: 0.86;
+   position: absolute;
+   inset: 10px;
+   z-index: 2;
+ }
+ .tv-stage:fullscreen {
+-  --ix: 0px !important;
+-  --iy: 0px !important;
+-  --b: 0px !important;
+-  --r: 0px !important;
+-  --zoom: 1 !important;
++  --tv-ix: 0px !important;
++  --tv-iy: 0px !important;
++  --tv-b: 0px !important;
++  --tv-r: 0px !important;
++  --tv-zoom: 1 !important;
+   inset: 0;
+   background: #000;
+ }
+ .tv-bezel {
++  --tv-ix: inherit;
++  --tv-iy: inherit;
++  --tv-b: inherit;
++  --tv-r: inherit;
+   position: absolute;
+-  top: calc(var(--iy) - var(--b));
+-  left: calc(var(--ix) - var(--b));
+-  right: calc(var(--ix) - var(--b));
+-  bottom: calc(var(--iy) - var(--b));
+-  border-radius: calc(var(--r) + var(--b));
++  top: calc(var(--tv-iy) - var(--tv-b));
++  left: calc(var(--tv-ix) - var(--tv-b));
++  right: calc(var(--tv-ix) - var(--tv-b));
++  bottom: calc(var(--tv-iy) - var(--tv-b));
++  border-radius: calc(var(--tv-r) + var(--tv-b));
+   background: linear-gradient(160deg, #2a2a2a, #121212 45%, #0b0b0b);
+   box-shadow: 0 40px 120px rgba(0, 0, 0, 0.75), 0 0 0 1px #2f2f2f, inset 0 1px 0 rgba(255, 255, 255, 0.07);
+ }
+ .tv-screen {
++  --tv-ix: inherit;
++  --tv-iy: inherit;
++  --tv-r: inherit;
++  --tv-zoom: inherit;
+   position: absolute;
+   inset: 0;
+-  clip-path: inset(var(--iy) var(--ix) var(--iy) var(--ix) round var(--r));
++  clip-path: inset(var(--tv-iy) var(--tv-ix) var(--tv-iy) var(--tv-ix) round var(--tv-r));
+   background: #020203;
+   overflow: hidden;
+ }
+ .tv-canvas {
++  --tv-zoom: inherit;
+   position: absolute;
+   inset: 0;
+-  transform: scale(var(--zoom));
++  transform: scale(var(--tv-zoom));
+   transition: opacity 0.6s;
+ }
+ .tv-stage:not([data-active='-1']) .tv-canvas {
+@@ -334,11 +370,13 @@
+ .tv-meta,
+ .tv-fs,
+ .abilities {
++  --tv-ix: inherit;
++  --tv-iy: inherit;
+   position: absolute;
+-  top: calc(var(--iy) + 18px);
+-  left: calc(var(--ix) + 20px);
+-  right: calc(var(--ix) + 20px);
+-  bottom: calc(var(--iy) + 18px);
++  top: calc(var(--tv-iy) + 18px);
++  left: calc(var(--tv-ix) + 20px);
++  right: calc(var(--tv-ix) + 20px);
++  bottom: calc(var(--tv-iy) + 18px);
+ }
+ .tv-osd {
+   pointer-events: none;
+@@ -393,7 +431,7 @@
+   transition: opacity 0.3s;
+ }
+ .tv-ctrl {
+-  top: max(calc(var(--iy) + 18px), calc(var(--header-h) + 4px));
++  top: max(calc(var(--tv-iy) + 18px), calc(var(--header-h) + 4px));
+   bottom: auto;
+   left: 50%;
+   right: auto;
+@@ -481,12 +519,14 @@
+   opacity: 1;
+   transform: none;
+ }
++/* --cap (0–1) is set on each bar by PlayerArena as you scroll through that ability */
+ .cap-fill {
++  --cap: 0;
+   position: absolute;
+   left: 4px;
+   right: 4px;
+   bottom: 4px;
+-  height: calc(var(--sp) * (100% - 8px));
++  height: calc(var(--cap) * (100% - 8px));
+   border-radius: 0 0 999px 999px;
+   background: repeating-linear-gradient(to top, var(--accent) 0 9px, transparent 9px 13px);
+ }
+@@ -548,7 +588,7 @@
+ }
+ .tv-fs {
+   top: auto;
+-  bottom: calc(var(--iy) + 62px);
++  bottom: calc(var(--tv-iy) + 62px);
+   left: 50%;
+   right: auto;
+   transform: translateX(-50%);
+@@ -572,7 +612,7 @@
+     font-size: 10px;
+   }
+   .tv-fs {
+-    bottom: calc(var(--iy) + 92px);
++    bottom: calc(var(--tv-iy) + 92px);
+   }
+ }
+ @media (max-width: 720px) {
+@@ -603,7 +643,7 @@
+     top: 4px;
+     bottom: 4px;
+     height: auto;
+-    width: calc(var(--sp) * (100% - 8px));
++    width: calc(var(--cap) * (100% - 8px));
+     right: auto;
+     border-radius: 999px 0 0 999px;
+     background: repeating-linear-gradient(to right, var(--accent) 0 9px, transparent 9px 13px);
+@@ -696,8 +736,7 @@
+   color: var(--muted);
+ }
+ .def-word {
+-  display: inline-block;
+-  will-change: transform, filter, opacity;
++  display: inline-block; /* GSAP promotes the words to layers only while the scroll wave runs */
+ }
+ .def-word.is-em {
+   font-style: italic;
+@@ -1051,7 +1090,6 @@
+ .boxart {
+   width: min(100%, 470px);
+   transform-style: preserve-3d;
+-  will-change: transform;
+ }
+ .boxart-inner {
+   position: relative;
+diff --git a/client/src/styles/shell.css b/client/src/styles/shell.css
+index 7acbec1..2ec9bb6 100644
+--- a/client/src/styles/shell.css
++++ b/client/src/styles/shell.css
+@@ -4,17 +4,57 @@
+   inset: 0;
+   z-index: 2600;
+   pointer-events: none;
++  overflow: hidden;
+ }
+ .crt > * {
+   position: absolute;
+   inset: 0;
+ }
++/* Film grain: one pre-made tile (CRTOverlay.jsx) that a GPU animation jumps to a new spot
++   15 times a second. The cells are the size the old 160×90 grain had, and one tile of
++   extra room on the top and left keeps the screen covered wherever it lands. */
+ .crt-noise {
+-  width: 100%;
+-  height: 100%;
+-  opacity: 0.02;
++  --grain-w: calc(100vw / 160);
++  --grain-h: calc(100vh / 90);
++  inset: calc(var(--grain-h) * -64) 0 0 calc(var(--grain-w) * -64);
++  background-image: var(--grain-white, none);
++  background-size: calc(var(--grain-w) * 64) calc(var(--grain-h) * 64);
+   image-rendering: pixelated;
+-  mix-blend-mode: screen;
++  opacity: 0.02;
++  animation: crt-grain 0.533s steps(1, end) infinite;
++}
++@keyframes crt-grain {
++  0%,
++  100% {
++    transform: translate(calc(var(--grain-w) * 13), calc(var(--grain-h) * 41));
++  }
++  12.5% {
++    transform: translate(calc(var(--grain-w) * 52), calc(var(--grain-h) * 7));
++  }
++  25% {
++    transform: translate(calc(var(--grain-w) * 29), calc(var(--grain-h) * 58));
++  }
++  37.5% {
++    transform: translate(calc(var(--grain-w) * 3), calc(var(--grain-h) * 23));
++  }
++  50% {
++    transform: translate(calc(var(--grain-w) * 44), calc(var(--grain-h) * 36));
++  }
++  62.5% {
++    transform: translate(calc(var(--grain-w) * 17), calc(var(--grain-h) * 2));
++  }
++  75% {
++    transform: translate(calc(var(--grain-w) * 60), calc(var(--grain-h) * 49));
++  }
++  87.5% {
++    transform: translate(calc(var(--grain-w) * 35), calc(var(--grain-h) * 14));
++  }
++}
++/* the calm page: a lighter opening is playing (intro-lite), or lite mode is on (lite-fx,
++   lib/perf.js): the grain holds still */
++html.intro-lite .crt-noise,
++html.lite-fx .crt-noise {
++  animation: none;
+ }
+ .crt-lines {
+   background: repeating-linear-gradient(to bottom, transparent 0, transparent 2px, rgba(0, 0, 0, 0.26) 3px, transparent 4px);
+@@ -696,9 +736,11 @@ html.cheat-flash body {
+ }
+ .snd-bars i {
+   width: 3px;
+-  height: 4px;
++  height: 12px;
+   background: var(--accent);
+-  animation: eq 0.7s steps(3) infinite alternate;
++  transform-origin: 50% 100%;
++  transform: scaleY(0.333); /* 4px */
++  animation: eq 0.7s steps(3) infinite alternate; /* scaling, not height: no layout every frame */
+ }
+ .snd-bars i:nth-child(2) {
+   animation-delay: -0.3s;
+@@ -708,10 +750,10 @@ html.cheat-flash body {
+ }
+ @keyframes eq {
+   from {
+-    height: 3px;
++    transform: scaleY(0.25); /* 3px */
+   }
+   to {
+-    height: 12px;
++    transform: scaleY(1); /* 12px */
+   }
+ }
+ .hud-menu {
+diff --git a/client/src/three/crtScene.js b/client/src/three/crtScene.js
+index e963b74..44cba2a 100644
+--- a/client/src/three/crtScene.js
++++ b/client/src/three/crtScene.js
+@@ -1,4 +1,5 @@
+ import * as THREE from 'three';
++import { isLite } from '../lib/perf';
+ import { readPalette } from './heroScene';
+ 
+ // Inside the TV: a warp-drifting starfield and a slowly turning wireframe heme —
+@@ -157,6 +158,7 @@ export function createCrtScene(container) {
+ 
+   function frame(now) {
+     raf = requestAnimationFrame(frame);
++    if (isLite() && now - last < 31) return; // lite mode: 30 fps
+     const dt = Math.min(0.05, (now - last) / 1000);
+     last = now;
+     t += dt;
+diff --git a/client/src/three/heroScene.js b/client/src/three/heroScene.js
+index a616581..767136f 100644
+--- a/client/src/three/heroScene.js
++++ b/client/src/three/heroScene.js
+@@ -1,4 +1,5 @@
+ import * as THREE from 'three';
++import { isLite } from '../lib/perf';
+ 
+ // A voxel DNA double helix dissolving into floating cubes, inside a wireframe
+ // lattice — rendered at low resolution, then ordered-dithered (4×4 Bayer) down
+@@ -285,6 +286,7 @@ export function createHeroScene(container, { pixel = 3, held = false } = {}) {
+ 
+   function loop(now) {
+     raf = requestAnimationFrame(loop);
++    if (isLite() && now - last < 31) return; // lite mode: 30 fps
+     const dt = Math.min(0.05, (now - last) / 1000);
+     last = now;
+     update(dt);

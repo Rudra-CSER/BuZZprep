@@ -11,3 +11,4 @@ export * from './habits';
 export * from './journal';
 export * from './schemas';
 export * from './templates';
+export * from './setup';

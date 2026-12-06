@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { SwitchRow } from '@/components/ui/switch-row';
+import { SubjectSuggestionsPanel } from '../suggestions/SubjectSuggestionsPanel';
 import type { Answers, Update } from '../types';
 
 export function TracksStep({ a, u }: { a: Answers; u: Update }) {
@@ -22,6 +23,7 @@ export function TracksStep({ a, u }: { a: Answers; u: Update }) {
   };
   return (
     <>
+      <SubjectSuggestionsPanel a={a} u={u} />
       <div className="divide-y overflow-hidden rounded-[14px] border bg-card">
         {a.tracks.length === 0 && (
           <p className="px-4 py-4 text-[14px] text-muted-foreground">
@@ -32,12 +34,7 @@ export function TracksStep({ a, u }: { a: Answers; u: Update }) {
           <SwitchRow
             key={t.ref}
             title={t.title}
-            description={
-              TEMPLATES.find((x) => x.key === a.templateKey)?.tracks.find((x) => x.ref === t.ref)
-                ?.topics.length
-                ? `${TEMPLATES.find((x) => x.key === a.templateKey)!.tracks.find((x) => x.ref === t.ref)!.topics.length} topics included`
-                : 'Your own topics'
-            }
+            description={topicsLabel(a, t)}
             checked={t.enabled}
             onCheckedChange={(v) =>
               u({ tracks: a.tracks.map((x, j) => (j === i ? { ...x, enabled: v } : x)) })
@@ -73,4 +70,14 @@ export function TracksStep({ a, u }: { a: Answers; u: Update }) {
       </div>
     </>
   );
+}
+
+/** "12 topics included" for template and suggested subjects; "Your own topics" otherwise. */
+function topicsLabel(a: Answers, t: Answers['tracks'][number]) {
+  const count =
+    t.topics?.length ??
+    TEMPLATES.find((x) => x.key === a.templateKey)?.tracks.find((x) => x.ref === t.ref)?.topics
+      .length ??
+    0;
+  return count > 0 ? `${count} topics included` : 'Your own topics';
 }

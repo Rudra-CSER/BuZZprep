@@ -26,6 +26,11 @@ export interface JsonRequest {
   /** JSON Schema: every property required, additionalProperties false, no length limits. */
   schema: Record<string, unknown>;
   maxTokens: number;
+  /**
+   * For reasoning models, where the provider supports it (Groq gpt-oss): less thinking means
+   * faster answers and fewer tokens against per-minute limits. Ignored elsewhere.
+   */
+  reasoningEffort?: 'low' | 'medium' | 'high';
 }
 
 export interface JsonWriter {

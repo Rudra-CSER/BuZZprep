@@ -4,6 +4,8 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly issues?: Array<{ path: string; message: string }>,
+    /** Extra information some errors carry (e.g. `retryAfterSeconds`). */
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -45,13 +47,16 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const e = (
-      data as { error?: { code?: string; message?: string; issues?: ApiError['issues'] } } | null
+      data as {
+        error?: { code?: string; message?: string; issues?: ApiError['issues']; details?: unknown };
+      } | null
     )?.error;
     throw new ApiError(
       res.status,
       e?.code ?? 'http_error',
       e?.message ?? `Request failed (${res.status})`,
       e?.issues,
+      e?.details,
     );
   }
   return data as T;

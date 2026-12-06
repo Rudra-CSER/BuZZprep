@@ -1,0 +1,450 @@
+1
+00:00:00,450 --> 00:00:01,918
+Namaste doston!
+
+2
+00:00:02,118 --> 00:00:06,918
+See this old PC? Dusty, slow,
+maybe fifteen or twenty years old.
+
+3
+00:00:07,068 --> 00:00:09,277
+Most people would sell it as scrap.
+
+4
+00:00:09,577 --> 00:00:14,495
+But today, we will turn it into a real
+web server that runs your website or app,
+
+5
+00:00:14,496 --> 00:00:16,983
+on the internet, twenty-four by seven.
+
+6
+00:00:17,233 --> 00:00:20,780
+No server rent. No credit card.
+No port forwarding.
+
+7
+00:00:20,781 --> 00:00:21,963
+Bilkul free!
+
+8
+00:00:22,213 --> 00:00:26,777
+And you get a proper HTTPS link
+that you can share with anyone.
+
+9
+00:00:26,927 --> 00:00:28,739
+Toh chaliye, shuru karte hain!
+
+10
+00:00:33,050 --> 00:00:34,625
+First, what do you need?
+
+11
+00:00:34,825 --> 00:00:41,087
+One: an old PC or laptop. It must be 64-bit,
+with at least 2 GB of RAM.
+
+12
+00:00:41,237 --> 00:00:45,071
+Most machines from around
+2008 onwards are fine.
+
+13
+00:00:45,221 --> 00:00:49,774
+A very old 32-bit machine? Sorry,
+Docker will not run on it.
+
+14
+00:00:50,024 --> 00:00:54,785
+Two: a USB pen drive,
+8 GB or more, to install Linux.
+
+15
+00:00:54,935 --> 00:00:59,289
+Three: internet. Wi-Fi is fine,
+but a LAN cable is better.
+
+16
+00:00:59,439 --> 00:01:01,777
+And four: a free Tailscale account.
+
+17
+00:01:01,827 --> 00:01:03,498
+Bas, itna hi chahiye.
+
+18
+00:01:03,748 --> 00:01:07,849
+Laptops are actually the best choice:
+they use less electricity,
+
+19
+00:01:07,850 --> 00:01:10,436
+and the battery works like a free UPS.
+
+20
+00:01:11,350 --> 00:01:14,569
+Before we start,
+let us understand how this works.
+
+21
+00:01:14,769 --> 00:01:18,596
+Your app runs inside Docker,
+on the old PC, at home.
+
+22
+00:01:18,746 --> 00:01:21,659
+Normally, nobody outside
+your house can reach it:
+
+23
+00:01:21,660 --> 00:01:24,138
+your router blocks incoming connections,
+
+24
+00:01:24,139 --> 00:01:28,924
+and many internet providers do not
+even give you a public IP address.
+
+25
+00:01:29,174 --> 00:01:34,124
+So the old PC opens an outgoing,
+encrypted tunnel to Tailscale.
+
+26
+00:01:34,274 --> 00:01:39,076
+When someone opens your link, Tailscale
+Funnel sends the request down this tunnel,
+
+27
+00:01:39,077 --> 00:01:40,515
+to your app, and back.
+
+28
+00:01:40,715 --> 00:01:43,951
+No open ports. Your home IP stays hidden.
+
+29
+00:01:43,952 --> 00:01:47,891
+And the HTTPS certificate
+is free and automatic.
+
+30
+00:01:47,991 --> 00:01:50,233
+Ekdum jugaad, lekin pakka!
+
+31
+00:01:51,117 --> 00:01:53,132
+Step one: install Linux.
+
+32
+00:01:53,332 --> 00:01:58,824
+Download Ubuntu Server or Debian on
+your main computer. No desktop needed,
+
+33
+00:01:58,825 --> 00:02:00,831
+so the old PC stays fast.
+
+34
+00:02:00,981 --> 00:02:05,339
+Flash it to the pen drive with balenaEtcher,
+or Rufus on Windows.
+
+35
+00:02:05,489 --> 00:02:11,734
+Plug it into the old PC, switch on,
+and press the boot-menu key: usually F12,
+
+36
+00:02:11,735 --> 00:02:12,696
+F2 or Esc.
+
+37
+00:02:12,846 --> 00:02:16,186
+In the installer,
+tick "Install OpenSSH server".
+
+38
+00:02:16,187 --> 00:02:19,887
+This lets you control the
+PC from your main laptop.
+
+39
+00:02:20,087 --> 00:02:24,305
+After that, unplug the monitor
+and keyboard. From now on,
+
+40
+00:02:24,306 --> 00:02:26,529
+everything happens over SSH.
+
+41
+00:02:27,417 --> 00:02:29,307
+Step two: install Docker.
+
+42
+00:02:29,507 --> 00:02:34,182
+Docker packs your app with everything it
+needs, so it runs the same everywhere,
+
+43
+00:02:34,183 --> 00:02:35,813
+even on this old machine.
+
+44
+00:02:35,963 --> 00:02:40,620
+Run Docker's official install script,
+add yourself to the docker group,
+
+45
+00:02:40,621 --> 00:02:42,411
+then log out and in once.
+
+46
+00:02:42,561 --> 00:02:47,514
+Test it with docker run hello-world. If you
+see "Hello from Docker!", you are ready.
+
+47
+00:02:47,614 --> 00:02:49,080
+Ekdum aasaan!
+
+48
+00:02:49,983 --> 00:02:51,803
+Step three: run your app.
+
+49
+00:02:52,003 --> 00:02:58,084
+Any web app works: Node, Python, PHP,
+Java, Go, or even a simple HTML site.
+
+50
+00:02:58,085 --> 00:03:01,073
+If it runs in Docker, it runs here.
+
+51
+00:03:01,223 --> 00:03:06,620
+Your project just needs a Dockerfile.
+For a Node app it is only a few lines.
+
+52
+00:03:06,770 --> 00:03:14,043
+One tip: inside Docker, your app must
+listen on 0.0.0.0, not localhost.
+
+53
+00:03:14,243 --> 00:03:17,566
+Now clone your project,
+build the image, and start it.
+
+54
+00:03:17,716 --> 00:03:18,998
+See the restart flag?
+
+55
+00:03:18,999 --> 00:03:24,220
+"unless-stopped" means the app starts again
+by itself after a crash or a power cut.
+
+56
+00:03:24,370 --> 00:03:29,716
+Check it with curl localhost:3000.
+If you see your page, the app is running.
+
+57
+00:03:29,816 --> 00:03:32,301
+Ab ise internet par daalte hain!
+
+58
+00:03:33,217 --> 00:03:37,140
+Step four: put it on the internet,
+for free, with Tailscale Funnel.
+
+59
+00:03:37,340 --> 00:03:41,694
+Install Tailscale with one line,
+then run tailscale up.
+
+60
+00:03:41,695 --> 00:03:45,251
+Open the login link it prints,
+and sign in.
+
+61
+00:03:45,401 --> 00:03:51,009
+Now the magic command:
+sudo tailscale funnel --bg 3000.
+
+62
+00:03:51,159 --> 00:03:56,726
+The first time, it shows a link to
+turn Funnel on. Open it and approve.
+
+63
+00:03:56,876 --> 00:04:04,756
+And that is it! Tailscale prints your
+public link, like oldpc.tail1234.ts.net.
+
+64
+00:04:04,956 --> 00:04:09,328
+Open it on your phone, on mobile data.
+Your app, from your old PC,
+
+65
+00:04:09,329 --> 00:04:12,196
+with the lock icon, live on the internet!
+
+66
+00:04:12,246 --> 00:04:13,792
+Maza aa gaya na?
+
+67
+00:04:14,092 --> 00:04:19,851
+Note: a brand-new link can take up
+to 10 minutes to start working.
+
+68
+00:04:20,001 --> 00:04:25,941
+Bonus: with Tailscale installed,
+you can also SSH into this PC from anywhere,
+
+69
+00:04:25,942 --> 00:04:26,787
+securely.
+
+70
+00:04:27,683 --> 00:04:33,256
+Step five is an optional upgrade:
+your own domain, like app.yourname.com.
+
+71
+00:04:33,456 --> 00:04:38,448
+For this we use Cloudflare Tunnel. The
+tunnel is free; you only pay for the domain.
+
+72
+00:04:38,598 --> 00:04:41,328
+Add your domain to a
+free Cloudflare account,
+
+73
+00:04:41,329 --> 00:04:46,150
+and change its nameservers at your
+registrar to the two Cloudflare gives you.
+
+74
+00:04:46,300 --> 00:04:52,467
+In the dashboard, open Tunnels, create a
+tunnel, choose Docker, and copy the token.
+
+75
+00:04:52,617 --> 00:04:57,108
+On the old PC, run the cloudflared
+container with that token.
+
+76
+00:04:57,258 --> 00:05:03,238
+Finally, add a route: your hostname,
+pointing to http://localhost:3000.
+
+77
+00:05:03,388 --> 00:05:06,308
+Done! Your app is live on your own domain,
+
+78
+00:05:06,309 --> 00:05:10,145
+with free HTTPS and Cloudflare's
+protection in front.
+
+79
+00:05:10,395 --> 00:05:14,882
+Pro tip: to test in ten seconds without
+any account, run a quick tunnel.
+
+80
+00:05:14,883 --> 00:05:20,268
+You get a random trycloudflare.com link.
+Great for demos, but it changes every time.
+
+81
+00:05:21,183 --> 00:05:24,296
+Step six: keep it running,
+twenty-four by seven.
+
+82
+00:05:24,396 --> 00:05:25,594
+Dhyaan rakhna!
+
+83
+00:05:25,744 --> 00:05:28,800
+Turn off sleep completely,
+with this one command.
+
+84
+00:05:28,949 --> 00:05:33,074
+On a laptop, set the lid switch to ignore,
+so you can close the lid.
+
+85
+00:05:33,224 --> 00:05:38,406
+In the BIOS, set "Restore on AC power
+loss" to Power On. After a power cut,
+
+86
+00:05:38,407 --> 00:05:41,736
+the PC boots,
+and Docker brings your app back.
+
+87
+00:05:41,886 --> 00:05:47,538
+Keep automatic security updates on,
+and keep passwords and keys in a .env file,
+
+88
+00:05:47,539 --> 00:05:49,048
+never in your code.
+
+89
+00:05:49,198 --> 00:05:53,854
+And only make public the app you want.
+Never a database or an admin panel.
+
+90
+00:05:54,750 --> 00:05:56,292
+So, a quick recap.
+
+91
+00:05:56,342 --> 00:05:59,172
+Install Linux.
+Install Docker. Run your app.
+
+92
+00:05:59,173 --> 00:06:04,729
+Then open it to the world with Tailscale
+Funnel, or your own domain with Cloudflare.
+
+93
+00:06:04,929 --> 00:06:08,824
+Total cost: zero rupees.
+Just a little electricity.
+
+94
+00:06:08,974 --> 00:06:11,500
+Your scrap PC is now a server!
+
+95
+00:06:11,800 --> 00:06:14,451
+If this helped, like the video, subscribe,
+
+96
+00:06:14,452 --> 00:06:17,569
+and tell me in the comments
+how old your PC is.
+
+97
+00:06:17,669 --> 00:06:20,467
+Milte hain agle video mein. Bye bye!
+

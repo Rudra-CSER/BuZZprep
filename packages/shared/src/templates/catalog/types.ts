@@ -19,6 +19,11 @@ export interface PlanTemplate {
   tracks: TrackBundle[];
   /** Track refs in priority order; the first enabled one gets the main daily session. */
   sessionPriority: string[];
+  /**
+   * A placeholder subject ("Core skills") that specific subjects replace when the person adds
+   * them (e.g. suggested for their field): it is turned off and they take its place.
+   */
+  genericTrack?: string;
   milestones: MilestoneTemplate[];
   habits: HabitBundle[];
   defaults: { weekdayMinutes: number; weekendMinutes: number; morningRevisionMinutes: number };

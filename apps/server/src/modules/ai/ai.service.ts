@@ -24,6 +24,7 @@ export interface AiAvailability {
 export interface AiDescription {
   transcription: { provider: string; model: string } | null;
   notes: { provider: string; model: string } | null;
+  setup: { provider: string; model: string } | null;
 }
 
 /**
@@ -37,6 +38,9 @@ export class AiService {
     readonly dailyLimit: number,
     /** Setup notes for the startup log (e.g. which key is missing, or a misplaced key). */
     readonly notes: SetupNote[] = [],
+    /** The setup chat: the notes provider (optionally another model), or null when off. */
+    readonly setupWriter: JsonWriter | null = null,
+    readonly setupDailyLimit = 80,
   ) {}
 
   get availability(): AiAvailability {
@@ -44,11 +48,12 @@ export class AiService {
   }
 
   describe(): AiDescription {
+    const of = (w: { label: string; model: string } | null) =>
+      w ? { provider: w.label, model: w.model } : null;
     return {
-      transcription: this.transcriber
-        ? { provider: this.transcriber.label, model: this.transcriber.model }
-        : null,
-      notes: this.writer ? { provider: this.writer.label, model: this.writer.model } : null,
+      transcription: of(this.transcriber),
+      notes: of(this.writer),
+      setup: of(this.setupWriter),
     };
   }
 }
@@ -68,7 +73,7 @@ interface Resolved {
   model: string;
 }
 
-type Feature = 'Voice transcription' | 'Notes';
+type Feature = 'Voice transcription' | 'Notes' | 'Setup chat';
 
 const VENDOR_LABEL: Record<KeyVendor, string> = {
   openai: 'OpenAI',
@@ -120,13 +125,13 @@ function resolveOne(
 function resolve(
   env: Env,
   feature: Feature,
-  variable: 'AI_TRANSCRIBE_PROVIDER' | 'AI_NOTES_PROVIDER',
+  variable: 'AI_TRANSCRIBE_PROVIDER' | 'AI_NOTES_PROVIDER' | 'AI_SETUP_PROVIDER',
   registry: Record<string, ProviderSpec>,
   autoOrder: readonly string[],
   modelOverride: string | undefined,
   notes: SetupNote[],
 ): Resolved | null {
-  const id = env[variable].trim().toLowerCase();
+  const id = (env[variable] ?? 'auto').trim().toLowerCase();
   if (id === 'none' || id === 'off') return null;
   if (id === 'auto' || id === '') {
     const preferred = sharedKey(env)?.vendor;
@@ -195,23 +200,47 @@ export function createAiService(env: Env): AiService {
     env.AI_NOTES_MODEL,
     notes,
   );
-  let writer: JsonWriter | null = null;
-  if (n) {
+  const makeWriter = (r: Resolved, timeout: number): JsonWriter => {
     const base = {
-      provider: n.id,
-      label: n.spec.label,
-      keyEnv: n.keyEnv,
-      baseUrl: n.baseUrl,
-      model: n.model,
-      timeoutMs,
+      provider: r.id,
+      label: r.spec.label,
+      keyEnv: r.keyEnv,
+      baseUrl: r.baseUrl,
+      model: r.model,
+      timeoutMs: timeout,
     };
-    writer =
-      n.spec.api === 'anthropic'
-        ? createAnthropicWriter({ ...base, apiKey: n.apiKey ?? '' })
-        : createOpenAiWriter({ ...base, apiKey: n.apiKey });
+    return r.spec.api === 'anthropic'
+      ? createAnthropicWriter({ ...base, apiKey: r.apiKey ?? '' })
+      : createOpenAiWriter({ ...base, apiKey: r.apiKey });
+  };
+  const writer = n ? makeWriter(n, timeoutMs) : null;
+
+  // The setup chat: the notes provider, or the one AI_SETUP_PROVIDER names. Someone is waiting
+  // on each turn, so it gives up sooner than background notes do.
+  let setupWriter: JsonWriter | null = null;
+  if (env.AI_SETUP_CHAT === 'on') {
+    const s = env.AI_SETUP_PROVIDER?.trim()
+      ? resolve(
+          env,
+          'Setup chat',
+          'AI_SETUP_PROVIDER',
+          NOTES_PROVIDERS,
+          AUTO_ORDER.notes,
+          env.AI_SETUP_MODEL,
+          notes,
+        )
+      : n && { ...n, model: env.AI_SETUP_MODEL?.trim() || n.model };
+    if (s) setupWriter = makeWriter(s, Math.min(timeoutMs, 45_000));
   }
 
   // Both features may report the same misplaced key; say it once.
   const unique = notes.filter((n, i) => notes.findIndex((m) => m.message === n.message) === i);
-  return new AiService(transcriber, writer, env.AI_DAILY_LIMIT, unique);
+  return new AiService(
+    transcriber,
+    writer,
+    env.AI_DAILY_LIMIT,
+    unique,
+    setupWriter,
+    env.AI_SETUP_DAILY_LIMIT,
+  );
 }

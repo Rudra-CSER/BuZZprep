@@ -21,10 +21,12 @@ export function addReminders(
     .map((a) => a.ref);
 
   b.onActivity('sleep', 'sleep', 'activity_end', { bypassQuietHours: true });
-  b.onActivity('morning_planning', 'daily_planning', 'activity_start', {
-    title: 'Plan your day',
-    body: 'Morning journal, top three tasks, and a look at today’s schedule.',
-  });
+  for (const ref of ['morning_planning', 'morning_planning_2']) {
+    b.onActivity(ref, 'daily_planning', 'activity_start', {
+      title: 'Plan your day',
+      body: 'Morning journal, top three tasks, and a look at today’s schedule.',
+    });
+  }
   b.onActivity('morning_revision', 'start', 'activity_start');
   b.onActivity('get_ready', 'start', 'activity_start', {
     title: `Get ready for ${work.label.toLowerCase()}`,
@@ -32,20 +34,30 @@ export function addReminders(
   b.onActivity('work', 'start', 'activity_start', { title: `${work.label} begins` });
   b.onActivity('after_work', 'start', 'activity_start', {
     title: `${work.label} done — rest & recharge`,
-    body: 'Food, a walk, no screens if you can. Study starts in an hour.',
+    body: anchors.eveningStudy
+      ? 'Food, a walk, no screens if you can. Study starts in an hour.'
+      : 'Food, a walk, no screens if you can.',
   });
   for (const ref of sessionRefs) {
     if (lead > 0) b.onActivity(ref, 'upcoming', 'activity_start', { offsetMinutes: -lead });
     b.onActivity(ref, 'start', 'activity_start');
     b.onActivity(ref, 'overdue', 'activity_end', { offsetMinutes: 20 });
   }
-  b.onActivity('dinner_break', 'start', 'activity_start', { title: 'Break & dinner' });
-  b.onActivity('personal_time', 'start', 'activity_start', {
-    title: 'Personal time — you earned it',
-    body: 'Study block done. Mark today’s sessions so your stats stay honest.',
-  });
-  b.onActivity('gym_weekday', 'upcoming', 'activity_start', { offsetMinutes: -15 });
-  b.onActivity('gym_weekend', 'upcoming', 'activity_start', { offsetMinutes: -15 });
+  // Days with different free time get their own copies (dinner_break_2, personal_time_2, …).
+  const refs = (pick: (ref: string, category: string) => boolean) =>
+    b.activities.filter((a) => pick(a.ref, a.category)).map((a) => a.ref);
+  for (const a of b.activities.filter((x) => /^(dinner_break|weekend_lunch)(_\d+)?$/.test(x.ref))) {
+    b.onActivity(a.ref, 'start', 'activity_start', { title: a.title });
+  }
+  for (const ref of refs((r) => r === 'personal_time' || r.startsWith('personal_time_'))) {
+    b.onActivity(ref, 'start', 'activity_start', {
+      title: 'Personal time — you earned it',
+      body: 'Study block done. Mark today’s sessions so your stats stay honest.',
+    });
+  }
+  for (const ref of refs((_r, category) => category === 'gym')) {
+    b.onActivity(ref, 'upcoming', 'activity_start', { offsetMinutes: -15 });
+  }
 
   // Bedtime-routine reminders follow the (possibly still shifting) bedtime, so they must not be
   // silenced by quiet hours: while bedtime moves from 2:30 toward 1:15, quiet hours that start

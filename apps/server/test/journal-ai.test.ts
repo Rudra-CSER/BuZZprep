@@ -47,7 +47,7 @@ describe('AI configuration', () => {
   it('is off without keys, and says which key enables what', () => {
     const ai = createAiService(testEnv());
     expect(ai.availability).toEqual({ transcription: false, notes: false });
-    expect(ai.describe()).toEqual({ transcription: null, notes: null });
+    expect(ai.describe()).toEqual({ transcription: null, notes: null, setup: null });
     expect(ai.notes.map((n) => n.message).join('\n')).toMatch(/OPENAI_API_KEY/);
     expect(ai.notes.map((n) => n.message).join('\n')).toMatch(/ANTHROPIC_API_KEY/);
   });
@@ -58,7 +58,19 @@ describe('AI configuration', () => {
     expect(ai.describe()).toEqual({
       transcription: { provider: 'OpenAI', model: 'gpt-transcribe' },
       notes: { provider: 'Anthropic', model: 'claude-sonnet-5-5' },
+      setup: { provider: 'Anthropic', model: 'claude-sonnet-5-5' },
     });
+  });
+
+  it('runs the setup chat on the notes provider, with its own model or switched off', () => {
+    const own = createAiService(
+      testEnv({ ANTHROPIC_API_KEY: KEY, AI_SETUP_MODEL: 'claude-haiku-5-5' }),
+    );
+    expect(own.describe().setup).toEqual({ provider: 'Anthropic', model: 'claude-haiku-5-5' });
+    expect(own.describe().notes).toEqual({ provider: 'Anthropic', model: 'claude-sonnet-5-5' });
+    const off = createAiService(testEnv({ ANTHROPIC_API_KEY: KEY, AI_SETUP_CHAT: 'off' }));
+    expect(off.setupWriter).toBeNull();
+    expect(off.writer).not.toBeNull();
   });
 
   it('lets one OpenAI key cover both, with model overrides', () => {
@@ -88,6 +100,7 @@ describe('AI configuration', () => {
     expect(ai.describe()).toEqual({
       transcription: { provider: 'Groq', model: 'whisper-large-v3' },
       notes: { provider: 'Groq', model: 'openai/gpt-oss-120b' },
+      setup: { provider: 'Groq', model: 'openai/gpt-oss-120b' },
     });
     // Pinned providers win over "auto".
     const pinned = createAiService(
@@ -109,6 +122,7 @@ describe('AI configuration', () => {
     expect(groq.describe()).toEqual({
       transcription: { provider: 'Groq', model: 'whisper-large-v3' },
       notes: { provider: 'Groq', model: 'openai/gpt-oss-120b' },
+      setup: { provider: 'Groq', model: 'openai/gpt-oss-120b' },
     });
     // The shared key's provider goes first, even if another provider also has a key.
     const first = createAiService(
@@ -121,6 +135,7 @@ describe('AI configuration', () => {
     expect(openai.describe()).toEqual({
       transcription: { provider: 'OpenAI', model: 'gpt-transcribe' },
       notes: { provider: 'OpenAI', model: 'gpt-6.1-sol' },
+      setup: { provider: 'OpenAI', model: 'gpt-6.1-sol' },
     });
   });
 

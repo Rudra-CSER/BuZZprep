@@ -75,14 +75,18 @@ Keep a copy of `.env` somewhere safe (a password manager). If you lose the VAPID
 
 **Journal AI (optional).** Voice logs and generated notes need an API key; leave the keys empty and the journal works without them (typed logs, your own notes, the weekly revision sheet).
 
-| Variable            | Value                                                                                                                                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `LLM_MODEL_API_KEY` | One key for everything: used by the service it belongs to (`gsk_…` Groq, `sk-ant-…` Anthropic, otherwise OpenAI).                        |
-| `OPENAI_API_KEY`    | Speech-to-text for voice logs (`gpt-transcribe`), and notes if Anthropic has no key (`gpt-6.1-sol`).                                     |
-| `ANTHROPIC_API_KEY` | Notes and weekly summaries (`claude-sonnet-5-5`; set `AI_NOTES_MODEL=claude-haiku-5-5` to spend less).                                   |
-| `GROQ_API_KEY`      | Covers both on its own: `whisper-large-v3` for voice, `openai/gpt-oss-120b` for notes.                                                   |
-| `AI_*_PROVIDER`     | `auto` (default) uses the first service with a key: voice OpenAI → Groq; notes Anthropic → OpenAI → Groq. Name one to pin it, or `none`. |
-| `AI_DAILY_LIMIT`    | AI requests per person per day (default 40).                                                                                             |
+| Variable               | Value                                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LLM_MODEL_API_KEY`    | One key for everything: used by the service it belongs to (`gsk_…` Groq, `sk-ant-…` Anthropic, otherwise OpenAI).                                  |
+| `OPENAI_API_KEY`       | Speech-to-text for voice logs (`gpt-transcribe`), and notes if Anthropic has no key (`gpt-6.1-sol`).                                               |
+| `ANTHROPIC_API_KEY`    | Notes and weekly summaries (`claude-sonnet-5-5`; set `AI_NOTES_MODEL=claude-haiku-5-5` to spend less).                                             |
+| `GROQ_API_KEY`         | Covers both on its own: `whisper-large-v3` for voice, `openai/gpt-oss-120b` for notes.                                                             |
+| `AI_*_PROVIDER`        | `auto` (default) uses the first service with a key: voice OpenAI → Groq; notes Anthropic → OpenAI → Groq. Name one to pin it, or `none`.           |
+| `AI_DAILY_LIMIT`       | AI requests per person per day (default 40).                                                                                                       |
+| `AI_SETUP_CHAT`        | `on` (default) or `off`: the setup chat uses the notes provider; off leaves the step-by-step setup.                                                |
+| `AI_SETUP_PROVIDER`    | Provider for the setup chat (`anthropic`, `openai`, `groq`); default: the notes provider. Groq’s free plan allows about 2–4 chat replies a minute. |
+| `AI_SETUP_MODEL`       | Model for the setup chat (default: the notes model). A faster one keeps the chat snappy.                                                           |
+| `AI_SETUP_DAILY_LIMIT` | Setup chat messages per person per day (default 80).                                                                                               |
 
 The server log says which provider each feature uses, and warns if a key sits under the wrong name (for example a Groq `gsk_…` key in `OPENAI_API_KEY`). The other options, including the commented-out local providers (a Whisper server and Ollama), are described in `.env.example`. Keys stay on the server. Recordings are sent to the speech-to-text provider and deleted once transcribed; the app's journal settings show each person where their words go and let them switch AI off. Voice recording needs HTTPS, which the Caddy setup provides. If you use nginx, keep the larger upload limit for recordings from `deploy/nginx/buzzprep.conf`.
 

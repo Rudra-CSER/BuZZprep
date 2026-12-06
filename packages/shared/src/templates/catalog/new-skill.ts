@@ -25,6 +25,7 @@ export const newSkill: PlanTemplate = {
     ),
   ],
   sessionPriority: ['skill'],
+  genericTrack: 'skill',
   milestones: GENERIC_MILESTONES,
   habits: [habit('Practice', 5, 'custom'), ...CORE_HABITS()],
   defaults: { weekdayMinutes: 60, weekendMinutes: 120, morningRevisionMinutes: 0 },

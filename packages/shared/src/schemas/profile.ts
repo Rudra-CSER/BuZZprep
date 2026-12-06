@@ -54,10 +54,12 @@ export const studySchema = z.object({
 
 export const fitnessSchema = z.object({
   enabled: z.boolean(),
+  /** What the sessions are, e.g. "Gym", "Football", "Yoga". It becomes the activity's title. */
+  activity: text(40).min(1).default('Gym'),
   sessionsPerWeek: z.number().int().min(0).max(7),
   days: weekdaysSchema,
   durationMinutes: z.number().int().min(10).max(240).default(60),
-  /** Preferred start on workdays; null lets the generator pick a free evening slot. */
+  /** Fixed start time on exercise days; null lets the generator pick a free slot. */
   time: localTimeSchema.nullish(),
 });
 

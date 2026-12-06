@@ -73,12 +73,30 @@ export function createContext(answers: OnboardingAnswers, template: PlanTemplate
             description: null,
             color: null,
             resources: [],
-            topics: [],
+            topics: (t.topics ?? []).map((title) => ({
+              title,
+              type: 'concept' as const,
+              resources: [],
+              notes: null,
+            })),
           };
     });
+  // A track of your own takes the place of the first template track you turned off (it
+  // replaces it: "Networking" instead of "Core skills"); otherwise it comes after them.
+  const templateRefs = new Set(template.tracks.map((t) => t.ref));
+  const off = answers.tracks.filter((t) => templateRefs.has(t.ref) && !t.enabled).map((t) => t.ref);
+  const replacedSlot = Math.min(
+    ...off.map((ref) => template.sessionPriority.indexOf(ref)).filter((i) => i !== -1),
+  );
+  const ownOrder = new Map(
+    answers.tracks.filter((t) => !templateRefs.has(t.ref)).map((t, i) => [t.ref, i]),
+  );
   const priority = (ref: string) => {
     const i = template.sessionPriority.indexOf(ref);
-    return i === -1 ? 999 : i;
+    if (i !== -1) return i;
+    const own = ownOrder.get(ref);
+    if (own === undefined) return 999;
+    return (Number.isFinite(replacedSlot) ? replacedSlot : 999) + (own + 1) / 100;
   };
   const ordered = [...tracks].sort((a, b) => priority(a.ref) - priority(b.ref));
 

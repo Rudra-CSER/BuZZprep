@@ -98,6 +98,7 @@ buZZprep/
 │       │   ├── constants/      Categories, modes, reminder kinds and other fixed lists
 │       │   ├── schemas/        Request and config-bundle validation (zod)
 │       │   ├── templates/      Preparation templates (catalog/) and the plan generator (generate/)
+│       │   ├── setup/          Setup chat facts: parsing, what's missing, facts → answers
 │       │   └── index.ts        The package's public API
 │       └── test/
 ├── config/                     Your optional seed configuration (*.local.json is git-ignored)
@@ -164,7 +165,10 @@ Each area of the API is a folder in `apps/server/src/modules/` with two kinds of
 
 - **Spaced revision** (`learning/revision.ts`): intervals default to 1, 3, 7, 14 and 30 days and are configurable. Solving independently advances a stage; needing hints repeats it; needing the editorial or not solving it resets it. A problem first solved with help is never later counted as "first solved independently".
 - **Habits** (`habits.ts`): streaks skip rest days and allow a configurable number of misses per week; consistency is reported as a rate over a window, and a "comeback" is recognised after a gap, so a missed day never resets visible progress to zero.
-- **Templates** (`templates/`): eight preparation templates (SDE interviews, frontend, backend, GATE, competitive programming, a new skill, career transition, blank) and `generateBundle()`, which turns the setup wizard's answers into a full plan: routine, reminders, learning tracks with topics and resources, milestones, habits and target companies.
+- **Templates** (`templates/`): eight preparation templates (SDE interviews, frontend, backend, GATE, competitive programming, a new skill, career transition, blank) and `generateBundle()`, which turns the setup answers into a full plan: routine, reminders, learning tracks with topics and resources, milestones, habits and target companies. The routine is placed around fixed commitments (sleep, work, an exercise time the user chose), then study in the free time that is left (before work when mornings are preferred), then exercise wherever it fits. Nothing is placed on top of something else; what doesn't fit is returned by `generatePlan()` as issues ("only 1h 45m of the 2h fits on Tue & Thu") instead of an overlapping schedule.
+- **Suggestions** (`setup/suggestions.ts`): for a goal ("switch careers" → "cyber security") the AI suggests roles, subjects with topics and companies (including ones hiring in the person's region, and the companies behind nicknames like "FAANG"). They are only offered: chips in the chat and in the step-by-step setup add or remove one thing each. Suggested subjects become tracks with real topics and take the place of a template's placeholder subject (`genericTrack`, e.g. career transition's "Core skills"), including the main daily session.
+- **Setup facts** (`setup/`): the setup chat's data model. The model reports `{ field, value }` strings; `applySetupUpdates()` parses and validates each one (times, day lists, durations, template keys, subject refs), `missingSetupTopics()` decides what to ask next, and `answersFromSetupFacts()` builds the answers from the template's defaults plus everything the user said.
+- **Keeping the setup chat moving** (`setup/questions.ts`, used by the server's turn): the parsers accept the ways people and models actually write values ("2 am", "6 months", "3 times a week", "Dec 2027", "10-6" as 10:00–18:00). Each reply records the fields it asked for (`asks`), so the next turn knows what a short answer answers. "Skip", "idk" or "you decide" takes a typical value without calling the model; a short answer the model failed to record is read directly; a value it couldn't read is asked for again with an example; a reply that asks for what was just answered is replaced by the next question; the same question a third time offers "Skip", and a fourth time a typical value is used. Plan problems the user is fine with are remembered (`acceptedProblems`) and not raised again.
 
 ## Server (`apps/server`)
 
@@ -202,6 +206,7 @@ Summary; details in [SECURITY.md](../SECURITY.md).
 - **Registration**: `open`, `invite` (requires `INVITE_CODE`) or `closed`. The first account on a new server becomes the admin.
 - **Isolation**: every query filters by the session's user id; there are no public profiles or shared journals. Notification acknowledgements from the service worker are authorised by a short-lived HMAC token tied to that notification and user.
 - **Secrets** (session secret, VAPID private key, database password, AI API keys) come from the environment and are never sent to the browser. The client only receives the VAPID public key and, once signed in, the names of the AI providers and models.
+- **Setup chat data flow**: replies are sent to the configured notes provider to be understood. The browser keeps the conversation (on the device, until the plan is created); the server stores nothing of it, only a per-user count for `AI_SETUP_DAILY_LIMIT`. The model's output is untrusted: only known fields with valid values are applied, and code, not the model, decides when setup is complete.
 - **Journal AI data flow**: only when AI is on for your journal (default on when the server has keys; one switch turns it off) are recordings sent to the speech-to-text provider and logs to the notes model. Recordings are deleted after transcription unless you keep them. Your words are passed to the model as data inside tags, never as instructions.
 - **Data rights**: download everything as JSON; delete your account and all of its data (requires your password and typing DELETE).
 
@@ -261,7 +266,7 @@ All pushes use the Declarative Web Push format with `mutable: true`. iOS 18.4+ c
 
 Templates, the setup wizard's output, your personal seed file and data import/export all use the same versioned JSON format (`format: "buzzprep.config", version: 1`), validated by one schema. Records reference each other by `ref` names rather than database ids, so bundles are portable between servers.
 
-### D9. AI only in the journal, optional and per user
+### D9. AI in the journal and the setup chat, always optional
 
 The first release had none, per the brief. At the maintainer's request the night journal now uses AI for two jobs that are hard to do by hand at 1 AM: transcribing a spoken study log, and turning it into short revision notes and a weekly review. Rules:
 
@@ -269,6 +274,7 @@ The first release had none, per the brief. At the maintainer's request the night
 - Cloud providers behind a small registry: OpenAI `gpt-transcribe` or Groq `whisper-large-v3` for speech; Anthropic `claude-sonnet-5-5`, OpenAI or Groq `openai/gpt-oss-120b` for notes, whichever has a key. Local providers (a Whisper server, Ollama) are prepared there but commented out.
 - Notes record what the person said. The model may flag a doubtful statement as a "Check:" question but never rewrites their understanding, and "solved independently" vs "needed help" stays theirs to state.
 - Generated notes never overwrite notes the person wrote or edited.
+- The setup chat uses the same provider to understand free-form answers ("I want to play something" to a gym question means a sport). The model only extracts facts and writes the next question; validation, what is still missing, and the plan itself are deterministic code, and the step-by-step forms remain for servers without AI (`AI_SETUP_CHAT=off`) or people who prefer them.
 
 ### D10. Toolchain
 

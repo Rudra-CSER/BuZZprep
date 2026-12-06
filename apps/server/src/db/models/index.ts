@@ -1,6 +1,7 @@
 import type { Model } from 'mongoose';
 import { Activity } from './activity.model';
 import { AiJob } from './ai-job.model';
+import { AiUsage } from './ai-usage.model';
 import { ActivityOccurrence } from './activity-occurrence.model';
 import { CareerApplication } from './career-application.model';
 import { DayPlan } from './day-plan.model';
@@ -51,6 +52,7 @@ export * from './habit-completion.model';
 export * from './career-application.model';
 // Background work
 export * from './ai-job.model';
+export * from './ai-usage.model';
 
 /**
  * Every collection that holds per-user data, keyed by its export name.
@@ -75,6 +77,7 @@ export const USER_OWNED_MODELS: Record<string, Model<any>> = {
   journal: JournalEntry,
   weeklyReviews: WeeklyReview,
   aiJobs: AiJob,
+  aiUsage: AiUsage,
   habits: Habit,
   habitCompletions: HabitCompletion,
   applications: CareerApplication,

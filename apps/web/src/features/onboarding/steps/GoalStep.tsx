@@ -3,6 +3,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { TagInput } from '@/components/ui/tag-input';
 import { cn } from '@/lib/utils';
+import { GoalSuggestionsPanel } from '../suggestions/GoalSuggestionsPanel';
 import type { Answers, Update } from '../types';
 
 export function GoalStep({ a, u }: { a: Answers; u: Update }) {
@@ -59,6 +60,7 @@ export function GoalStep({ a, u }: { a: Answers; u: Update }) {
           />
         )}
       </Field>
+      <GoalSuggestionsPanel a={a} u={u} />
       <Field
         label="Target companies"
         hint="Press Enter after each. They become your application tracker."

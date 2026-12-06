@@ -66,6 +66,16 @@ const envSchema = z
     AI_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(10).max(600).default(120),
     /** AI jobs (transcriptions, notes, summaries) one user can start per day. */
     AI_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).default(40),
+    /**
+     * The setup chat ("tell me about your week" onboarding) uses the notes provider unless
+     * AI_SETUP_PROVIDER names another. "off" keeps the step-by-step setup only. AI_SETUP_MODEL
+     * picks the model; AI_SETUP_DAILY_LIMIT caps chat turns per user.
+     */
+    AI_SETUP_CHAT: z.enum(['on', 'off']).default('on'),
+    /** Another provider for the setup chat (e.g. "anthropic" while notes use Groq); unset = notes'. */
+    AI_SETUP_PROVIDER: z.string().optional(),
+    AI_SETUP_MODEL: z.string().optional(),
+    AI_SETUP_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).default(80),
     /** Used only by the local providers, which are commented out in the AI registry. */
     LOCAL_WHISPER_BASE_URL: z.url().optional(),
     OLLAMA_BASE_URL: z.url().optional(),

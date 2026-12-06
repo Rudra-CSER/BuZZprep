@@ -1,5 +1,7 @@
 import { WEEKDAY_SHORT, WEEKDAYS, type Weekday } from '@buzzprep/shared';
 import { ChipGroup } from '@/components/ui/chip-group';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { Stepper } from '@/components/ui/stepper';
 import { SwitchRow } from '@/components/ui/switch-row';
 import type { Answers, Update } from '../types';
@@ -23,13 +25,27 @@ export function RestStep({ a, u }: { a: Answers; u: Update }) {
       </div>
       <div className="overflow-hidden rounded-[14px] border bg-card">
         <SwitchRow
-          title="Plan gym sessions"
+          title="Plan exercise"
           checked={f.enabled}
           onCheckedChange={(v) => set({ enabled: v })}
         />
       </div>
       {f.enabled && (
         <>
+          <Field
+            label="What kind"
+            hint="Gym, football, yoga, running — it becomes the session’s name."
+          >
+            {(id) => (
+              <Input
+                id={id}
+                value={f.activity ?? 'Gym'}
+                onChange={(e) => set({ activity: e.target.value })}
+                onBlur={(e) => !e.target.value.trim() && set({ activity: 'Gym' })}
+                maxLength={40}
+              />
+            )}
+          </Field>
           <div className="grid gap-2">
             <span className="text-[14px] font-medium">Sessions per week</span>
             <Stepper
@@ -44,7 +60,7 @@ export function RestStep({ a, u }: { a: Answers; u: Update }) {
           <div className="grid gap-2">
             <span className="text-[14px] font-medium">Preferred days</span>
             <ChipGroup
-              ariaLabel="Gym days"
+              ariaLabel="Exercise days"
               options={WEEKDAYS.map((d) => ({ value: d, label: WEEKDAY_SHORT[d] }))}
               value={(f.days ?? []) as Weekday[]}
               onChange={(days) => set({ days: days as Weekday[] })}

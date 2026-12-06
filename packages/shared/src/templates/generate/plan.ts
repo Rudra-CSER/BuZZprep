@@ -16,7 +16,7 @@ export function buildMilestones({ answers, template, start }: PlanContext) {
   }));
 }
 
-/** Template habits for the enabled tracks; the gym habit follows the gym days. */
+/** Template habits for the enabled tracks; the exercise habit follows the exercise days. */
 export function buildHabits({ answers, template, tracks }: PlanContext, gymDays: Weekday[]) {
   const fitness = answers.fitness;
   const enabledKinds = new Set(tracks.map((t) => t.kind));
@@ -33,7 +33,12 @@ export function buildHabits({ answers, template, tracks }: PlanContext, gymDays:
     })
     .map((h) =>
       h.linkedCategory === 'gym'
-        ? { ...h, targetPerWeek: Math.max(1, fitness.sessionsPerWeek), days: gymDays }
+        ? {
+            ...h,
+            name: fitness.activity?.trim() || h.name,
+            targetPerWeek: Math.max(1, fitness.sessionsPerWeek),
+            days: gymDays,
+          }
         : h,
     );
   return habits;

@@ -33,6 +33,7 @@ async function main() {
     },
     'Journal AI',
   );
+  logger.info({ provider: ai.describe().setup ?? 'off' }, 'Setup chat AI');
   for (const note of ai.notes) logger[note.level](note.message);
 
   if (!env.SMTP_URL) {

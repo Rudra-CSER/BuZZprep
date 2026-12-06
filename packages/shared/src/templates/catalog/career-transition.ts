@@ -33,6 +33,7 @@ export const careerTransition: PlanTemplate = {
     ),
   ],
   sessionPriority: ['core_skills', 'portfolio', 'job_search'],
+  genericTrack: 'core_skills',
   milestones: GENERIC_MILESTONES,
   habits: [habit('Learning', 5, 'custom'), habit('Networking', 2), ...CORE_HABITS()],
   defaults: { weekdayMinutes: 90, weekendMinutes: 180, morningRevisionMinutes: 0 },

@@ -3,6 +3,16 @@
  * messages that never contain the API key or the request body.
  */
 
+/** What else the provider's answer said, beyond the status (never anything from the request). */
+export interface AiErrorDetails {
+  /** How long the provider asked us to wait (Retry-After or rate-limit reset headers). */
+  retryAfterMs?: number | null;
+  /** The provider's error code (e.g. "rate_limit_exceeded", "json_validate_failed"), or "timeout". */
+  code?: string | null;
+  /** Groq: the output that failed schema validation, if any. */
+  failedGeneration?: string | null;
+}
+
 export class AiProviderError extends Error {
   constructor(
     message: string,
@@ -10,6 +20,7 @@ export class AiProviderError extends Error {
     readonly status: number | null,
     /** Worth retrying later (rate limits, overload, timeouts, network). */
     readonly retryable: boolean,
+    readonly details: AiErrorDetails = {},
   ) {
     super(message);
     this.name = 'AiProviderError';
@@ -78,6 +89,7 @@ async function send(
         : `Could not reach ${who ?? 'the AI provider'}.`,
       null,
       true,
+      { code: timedOut ? 'timeout' : 'network' },
     );
   }
   const text = await res.text();
@@ -88,10 +100,19 @@ async function send(
     // Non-JSON error pages (proxies, gateways) are handled below by status.
   }
   if (!res.ok) {
+    const err = (data as { error?: { code?: unknown; failed_generation?: unknown } } | null)?.error;
     throw new AiProviderError(
       describeFailure(res.status, data, init.provider),
       res.status,
       isRetryable(res.status),
+      {
+        retryAfterMs: retryAfterOf(res.headers),
+        code: typeof err?.code === 'string' ? err.code : null,
+        failedGeneration:
+          typeof err?.failed_generation === 'string'
+            ? err.failed_generation.slice(0, 50_000)
+            : null,
+      },
     );
   }
   if (data === null) {
@@ -102,6 +123,37 @@ async function send(
     );
   }
   return data;
+}
+
+/**
+ * How long to wait before trying again: `Retry-After` (seconds or a date), else the longer of
+ * the rate-limit reset headers Groq and OpenAI send ("7.66s", "2m59.56s", "120ms").
+ */
+export function retryAfterOf(headers: Headers, now = Date.now()): number | null {
+  const header = headers.get('retry-after');
+  if (header) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds)) return Math.max(0, Math.round(seconds * 1000));
+    const at = Date.parse(header);
+    if (!Number.isNaN(at)) return Math.max(0, at - now);
+  }
+  const resets = ['x-ratelimit-reset-tokens', 'x-ratelimit-reset-requests']
+    .map((name) => parseDuration(headers.get(name)))
+    .filter((ms): ms is number => ms !== null);
+  return resets.length > 0 ? Math.max(...resets) : null;
+}
+
+/** "7.66s", "2m59.56s", "1h2m", "120ms" → milliseconds; null when it isn't a duration. */
+export function parseDuration(text: string | null): number | null {
+  if (!text) return null;
+  let total = 0;
+  let matched = false;
+  for (const [, value, unit] of text.matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g)) {
+    matched = true;
+    const n = Number(value);
+    total += unit === 'h' ? n * 3_600_000 : unit === 'm' ? n * 60_000 : unit === 's' ? n * 1000 : n;
+  }
+  return matched ? Math.round(total) : null;
 }
 
 export function isRetryable(status: number): boolean {

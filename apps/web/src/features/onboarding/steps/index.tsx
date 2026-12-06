@@ -70,8 +70,10 @@ export const STEPS: WizardStep[] = [
   },
   {
     title: 'Rest and exercise',
-    description: 'Rest days have no study sessions. Gym sessions get their own slot.',
+    description: 'Rest days have no study sessions. Exercise gets its own slot.',
     render: (a, u) => <RestStep a={a} u={u} />,
+    blocker: (a) =>
+      a.fitness.enabled && !(a.fitness.activity ?? 'Gym').trim() ? 'Name the exercise' : null,
   },
   {
     title: 'Your plan',

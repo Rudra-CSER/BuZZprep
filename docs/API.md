@@ -79,17 +79,20 @@ curl -X POST https://prep.example.com/api/v1/auth/login \
 
 ### Profile, setup and configuration
 
-| Method | Path                                  | Description                                                                                             |
-| ------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| GET    | `/profile`                            | Your profile (time zone, day boundary, work, sleep, study, notification preferences…).                  |
-| PATCH  | `/profile`                            | Partial update. Changing the time zone or notification preferences re-plans reminders.                  |
-| GET    | `/onboarding/templates`               | Preparation templates for the setup wizard.                                                             |
-| GET    | `/onboarding/templates/:key/defaults` | Suggested answers for a template.                                                                       |
-| GET    | `/onboarding/answers`                 | Your saved setup answers, if any.                                                                       |
-| POST   | `/onboarding/preview`                 | Answers → generated plan summary, without saving.                                                       |
-| POST   | `/onboarding/complete`                | Answers → plan, routine, reminders, tracks, habits and companies are created (replacing previous ones). |
-| GET    | `/config/export`                      | Your configuration as a portable config bundle (no journal entries or history).                         |
-| POST   | `/config/import`                      | `{ bundle, mode: "replace" \| "merge" }`. Returns a summary of what was created or updated.             |
+| Method | Path                                  | Description                                                                                                                                                                                                        |
+| ------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/profile`                            | Your profile (time zone, day boundary, work, sleep, study, notification preferences…).                                                                                                                             |
+| PATCH  | `/profile`                            | Partial update. Changing the time zone or notification preferences re-plans reminders.                                                                                                                             |
+| GET    | `/onboarding/templates`               | Preparation templates for the setup wizard.                                                                                                                                                                        |
+| GET    | `/onboarding/templates/:key/defaults` | Suggested answers for a template.                                                                                                                                                                                  |
+| GET    | `/onboarding/answers`                 | Your saved setup answers, if any.                                                                                                                                                                                  |
+| POST   | `/onboarding/preview`                 | Answers → generated plan summary, without saving.                                                                                                                                                                  |
+| POST   | `/onboarding/complete`                | Answers → plan, routine, reminders, tracks, habits and companies are created (replacing previous ones).                                                                                                            |
+| GET    | `/onboarding/assistant`               | Is the setup chat on: `{ available, provider, model, savedFacts }` (facts behind your current setup).                                                                                                              |
+| POST   | `/onboarding/chat`                    | One setup chat turn: `{ messages, facts, timezone, today }` → `{ reply, quickReplies, facts, missing, done, asks }`. Send each reply's `asks` back on its message, so short answers ("10", "skip") are understood. |
+| POST   | `/onboarding/suggest`                 | `{ templateKey?, goal?, targetRole?, skillName?, companies, timezone }` → suggested `{ field, goalTitle, roles, subjects[{title, topics}], companies, stretchCompanies, groups }`. Offered only; nothing is saved. |
+| GET    | `/config/export`                      | Your configuration as a portable config bundle (no journal entries or history).                                                                                                                                    |
+| POST   | `/config/import`                      | `{ bundle, mode: "replace" \| "merge" }`. Returns a summary of what was created or updated.                                                                                                                        |
 
 ### Plans and milestones
 

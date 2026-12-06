@@ -45,6 +45,19 @@ export class RoutineBuilder {
     return this.activities.some((a) => a.ref === ref);
   }
 
+  /** Stop an activity from repeating on some days (removed entirely when no days are left). */
+  removeDays(ref: string, days: readonly Weekday[]) {
+    const i = this.activities.findIndex((a) => a.ref === ref);
+    const activity = this.activities[i];
+    if (!activity) return;
+    const r = activity.recurrence;
+    const current: Weekday[] =
+      r.freq === 'daily' ? [1, 2, 3, 4, 5, 6, 7] : r.freq === 'weekly' ? r.byWeekday : [];
+    const left = current.filter((d) => !days.includes(d));
+    if (left.length === 0) this.activities.splice(i, 1);
+    else activity.recurrence = recurrenceFor(left, this.startDate);
+  }
+
   remind(
     kind: ReminderKind,
     anchor: ReminderBundle['anchor'],
