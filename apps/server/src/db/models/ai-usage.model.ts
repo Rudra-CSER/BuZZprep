@@ -1,6 +1,6 @@
 import { Schema, model, type Types } from 'mongoose';
 
-export const AI_USAGE_FEATURES = ['setup_chat', 'setup_suggest'] as const;
+export const AI_USAGE_FEATURES = ['setup_chat', 'setup_suggest', 'plan_text'] as const;
 export type AiUsageFeature = (typeof AI_USAGE_FEATURES)[number];
 
 /**

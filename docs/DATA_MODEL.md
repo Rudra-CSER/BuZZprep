@@ -72,7 +72,8 @@ Person-level settings. Everything the setup wizard asks lives here or on the pla
 | `revisionIntervals`                          | Spaced-revision intervals in days. Default `[1, 3, 7, 14, 30]`.                                                                                                       |
 | `missedGraceMinutes`                         | How long after a session ends before it needs a decision. Default 30.                                                                                                 |
 | `theme`                                      | `system`, `light` or `dark`.                                                                                                                                          |
-| `modeRules`                                  | Optional per-user overrides of what busy / low-energy / recovery days do.                                                                                             |
+| `modeRules`                                  | Optional per-user overrides of what busy / low-energy / recovery / vacation days do.                                                                                  |
+| `pomodoro`                                   | The Pomodoro style last chosen in a study plan, used on days without their own. Null for 25/5.                                                                        |
 | `onboardingAnswers`, `onboardingCompletedAt` | The setup wizard's answers, kept so "Reset to default schedule" can regenerate the plan.                                                                              |
 | `journal`                                    | Journal settings: minutes before bed for the night journal, its reminder, AI on/off, keep recordings, automatic weekly summary (day and time). Null until first used. |
 
@@ -125,7 +126,9 @@ Exceptions only; sessions themselves are computed from activities. Unique on `{ 
 
 ### `dayplans`
 
-Day modes: `{ date, mode: 'normal' | 'busy' | 'low_energy' | 'recovery', note }`, unique per user and date.
+One per user and date: the day's mode and its own study plan, `{ date, mode: 'normal' | 'busy' | 'low_energy' | 'recovery' | 'vacation', note, study }`. `study` is null or `{ targetMinutes?, endBy?, pomodoro? }`, set from the home screen's study plan: total study minutes for the day, a time to finish by, and the Pomodoro style (`{ style: 'classic' | 'deep' | 'custom', focusMinutes?, breakMinutes? }`).
+
+Nothing about catch-up is stored. Each time the agenda is read, the server walks the last 31 days (`planCatchUp` in `packages/shared/src/schedule/study-plan.ts`): study the routine planned but that wasn't done is added back 15 minutes a day (at most 30 minutes a day, forgiven after a week), skipping light days (low energy, recovery, vacation, or a journal energy of 2 or less). The study time of vacation days is spread evenly over the days after the vacation, up to the active plan's deadline, so the end date never moves. `applyStudyPlan` then stretches or trims today's and later study sessions to fit, without running into the next fixed activity, and labels each one with its Pomodoro style and the minutes of revision at its start.
 
 ## Reminders and notifications
 

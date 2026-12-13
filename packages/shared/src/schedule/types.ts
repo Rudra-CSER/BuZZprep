@@ -1,5 +1,6 @@
 import type { ActivityCategory, ModeAction, Priority, ScheduleMode } from '../constants';
 import type { LocalDate, LocalTime, Recurrence } from '../time';
+import type { OccurrenceStudyPlan } from './study-plan';
 
 /** Shapes the schedule engine works with: activity templates and their occurrences. */
 
@@ -88,4 +89,6 @@ export interface Occurrence {
   completedAt: string | null;
   note: string | null;
   actualMinutes: number | null;
+  /** Set on study sessions once the day's plan, catch-up and revision are applied. */
+  studyPlan?: OccurrenceStudyPlan | null;
 }

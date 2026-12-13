@@ -1,4 +1,4 @@
-import { MODE_META, type Occurrence } from '@buzzprep/shared';
+import { MODE_META, studyPlanDetail, type Occurrence } from '@buzzprep/shared';
 import type { LocalDate, OccurrenceTimeState } from '@buzzprep/shared';
 import { RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -25,13 +25,16 @@ export function OccurrenceNotice({
           ? `Paused by ${MODE_META[o.mode].label.toLowerCase()} mode. You can still do it.`
           : null;
 
-  if (!(modeLine || o.rescheduled || state === 'needs_review')) return null;
+  const planLine = studyPlanDetail(o);
+
+  if (!(modeLine || planLine || o.rescheduled || state === 'needs_review')) return null;
   return (
     <div className="grid gap-2 rounded-[12px] bg-muted px-3.5 py-3 text-[14px]">
       {state === 'needs_review' && (
         <p>This ended without a check-in. Mark what actually happened — no judgement either way.</p>
       )}
       {modeLine && <p className="text-muted-foreground">{modeLine}</p>}
+      {planLine && <p className="text-muted-foreground">{planLine}</p>}
       {o.rescheduled && (
         <div className="flex items-center justify-between gap-3">
           <p className="text-muted-foreground">

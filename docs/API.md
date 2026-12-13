@@ -125,19 +125,22 @@ curl -X POST https://prep.example.com/api/v1/auth/login \
 
 ### Agenda, sessions and day modes
 
-| Method | Path                                         | Description                                                                                  |
-| ------ | -------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| GET    | `/agenda?from=&to=`                          | Expanded sessions for up to 62 days, with day modes applied and status merged in.            |
-| GET    | `/occurrences/review`                        | Sessions that need a decision (ended, not marked).                                           |
-| GET    | `/occurrences/:activityId/:date`             | One session and its activity.                                                                |
-| PATCH  | `/occurrences/:activityId/:date`             | `{ status?: "pending" \| "completed" \| "skipped", actualMinutes?, note? }`.                 |
-| POST   | `/occurrences/:activityId/:date/reschedule`  | `{ date, startTime, durationMinutes? }`. Response includes any `conflicts`.                  |
-| POST   | `/occurrences/:activityId/:date/postpone`    | `{ minutes }`.                                                                               |
-| DELETE | `/occurrences/:activityId/:date/override`    | Undo a move.                                                                                 |
-| GET    | `/occurrences/:activityId/:date/suggestions` | Up to four free slots in the next three days, avoiding busy blocks and quiet hours.          |
-| GET    | `/day-modes?from=&to=`                       | Day modes in a range.                                                                        |
-| PUT    | `/day-modes/:date`                           | `{ mode: "normal" \| "busy" \| "low_energy" \| "recovery", note?, until? }` (up to 31 days). |
-| DELETE | `/day-modes/:date`                           | Back to normal.                                                                              |
+| Method | Path                                         | Description                                                                                                |
+| ------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| GET    | `/agenda?from=&to=`                          | Expanded sessions for up to 62 days, with day modes applied and status merged in.                          |
+| GET    | `/occurrences/review`                        | Sessions that need a decision (ended, not marked).                                                         |
+| GET    | `/occurrences/:activityId/:date`             | One session and its activity.                                                                              |
+| PATCH  | `/occurrences/:activityId/:date`             | `{ status?: "pending" \| "completed" \| "skipped", actualMinutes?, note? }`.                               |
+| POST   | `/occurrences/:activityId/:date/reschedule`  | `{ date, startTime, durationMinutes? }`. Response includes any `conflicts`.                                |
+| POST   | `/occurrences/:activityId/:date/postpone`    | `{ minutes }`.                                                                                             |
+| DELETE | `/occurrences/:activityId/:date/override`    | Undo a move.                                                                                               |
+| GET    | `/occurrences/:activityId/:date/suggestions` | Up to four free slots in the next three days, avoiding busy blocks and quiet hours.                        |
+| GET    | `/day-modes?from=&to=`                       | Day modes in a range.                                                                                      |
+| PUT    | `/day-modes/:date`                           | `{ mode: "normal" \| "busy" \| "low_energy" \| "recovery" \| "vacation", note?, until? }` (up to 31 days). |
+| DELETE | `/day-modes/:date`                           | Back to normal.                                                                                            |
+| GET    | `/study-plan/:date`                          | The day's study plan, the usual Pomodoro style, and its study, catch-up, vacation and revision minutes.    |
+| PUT    | `/study-plan/:date`                          | `{ targetMinutes?, endBy?, pomodoro? }`. Adds a one-off session in free time when the day has none.        |
+| POST   | `/study-plan/parse`                          | `{ text }` → `{ plan }`. Read by the app; the AI is asked only when the app can't (10 a day).              |
 
 `:date` is the session's original logical date, even after it was moved.
 

@@ -47,7 +47,7 @@ export const CATEGORY_META: Record<ActivityCategory, CategoryMeta> = {
 export const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
-export const SCHEDULE_MODES = ['normal', 'busy', 'low_energy', 'recovery'] as const;
+export const SCHEDULE_MODES = ['normal', 'busy', 'low_energy', 'recovery', 'vacation'] as const;
 export type ScheduleMode = (typeof SCHEDULE_MODES)[number];
 
 export const MODE_META: Record<ScheduleMode, { label: string; description: string }> = {
@@ -63,6 +63,10 @@ export const MODE_META: Record<ScheduleMode, { label: string; description: strin
   recovery: {
     label: 'Recovery',
     description: 'Rest first. Study and gym are paused, no overdue nagging.',
+  },
+  vacation: {
+    label: 'Vacation',
+    description: 'Study and gym are off. The study time is spread over the days after it.',
   },
 };
 

@@ -7,6 +7,7 @@ import {
   REMINDER_KINDS,
   SCHEDULE_MODES,
 } from '../constants';
+import { POMODORO_STYLES } from '../schedule/pomodoro';
 import { toLogicalMinutes } from '../time';
 import {
   localDateSchema,
@@ -215,3 +216,21 @@ export type ReminderBundle = z.infer<typeof reminderBundleSchema>;
 export function logicalOrder(time: string, boundaryMinutes: number): number {
   return toLogicalMinutes(time, boundaryMinutes);
 }
+
+export const pomodoroChoiceSchema = z.object({
+  style: z.enum(POMODORO_STYLES),
+  focusMinutes: z.number().int().min(5).max(120).nullish(),
+  breakMinutes: z.number().int().min(0).max(30).nullish(),
+  roundsBeforeLongBreak: z.number().int().min(1).max(12).nullish(),
+});
+
+/** A day's own study plan, chosen on the home screen. Null fields fall back to the routine. */
+export const dayStudyPlanSchema = z.object({
+  targetMinutes: z.number().int().min(0).max(720).nullish(),
+  endBy: localTimeSchema.nullish(),
+  pomodoro: pomodoroChoiceSchema.nullish(),
+});
+export type DayStudyPlanInput = z.infer<typeof dayStudyPlanSchema>;
+
+/** A plan typed in words, e.g. "2 hours, done by 11". */
+export const studyPlanTextSchema = z.object({ text: z.string().trim().min(1).max(300) });

@@ -1,5 +1,6 @@
 import {
   addDays,
+  applyStudyPlan,
   diffDays,
   expandAgenda,
   type ActivityTemplate,
@@ -24,6 +25,7 @@ import {
   type ProfileDoc,
 } from '../profile/profile.service';
 import { loadDayModes } from './day-modes.service';
+import { loadStudyPlanning } from './study-plan.service';
 import { getActiveTemplate } from './schedules.service';
 
 const MAX_AGENDA_DAYS = 62;
@@ -68,8 +70,11 @@ export async function loadActiveActivities(userId: Types.ObjectId): Promise<IAct
   return Activity.find({ userId, templateId: template._id, archived: false }).lean<IActivity[]>();
 }
 
-/** Expanded agenda for [from, to] (inclusive logical dates) using the active schedule. */
-export async function loadAgenda(
+/**
+ * The routine as stored, expanded for [from, to]: modes and moves applied, but not yet the
+ * day plans, catch-up and revision that `loadAgenda` adds.
+ */
+export async function loadRoutineAgenda(
   userId: Types.ObjectId,
   profile: ProfileDoc,
   from: LocalDate,
@@ -92,6 +97,23 @@ export async function loadAgenda(
     to,
     ctx: timeContext(profile),
   });
+}
+
+/**
+ * Expanded agenda for [from, to] (inclusive logical dates) using the active schedule, with
+ * today's and later study sessions sized to their plan (day target, catch-up, vacation).
+ */
+export async function loadAgenda(
+  userId: Types.ObjectId,
+  profile: ProfileDoc,
+  from: LocalDate,
+  to: LocalDate,
+): Promise<Occurrence[]> {
+  const agenda = await loadRoutineAgenda(userId, profile, from, to);
+  const today = todayFor(profile);
+  if (to < today) return agenda;
+  const planning = await loadStudyPlanning(userId, profile, today, to, loadRoutineAgenda);
+  return applyStudyPlan(agenda, { ...planning, today, ctx: timeContext(profile) });
 }
 
 /** One occurrence by identity (activity + original date), wherever it is displayed now. */

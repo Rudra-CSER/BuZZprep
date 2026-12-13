@@ -1,7 +1,7 @@
 import type { ActivityCategory, ModeAction, ScheduleMode } from '../constants';
 import type { ActivityTemplate } from './types';
 
-/** Day modes (busy, low energy, recovery) and what they do to each activity. */
+/** Day modes (busy, low energy, recovery, vacation) and what they do to each activity. */
 
 export interface ModeRule {
   byCategory: Partial<Record<ActivityCategory, ModeAction>>;
@@ -46,6 +46,18 @@ export const DEFAULT_MODE_RULES: ModeRules = {
       custom: 'skip',
       gym: 'skip',
       journaling: 'shorten',
+    },
+    shortenFactor: 0.5,
+    minMinutes: 10,
+  },
+  vacation: {
+    byCategory: {
+      dsa: 'skip',
+      system_design: 'skip',
+      cs_fundamentals: 'skip',
+      custom: 'skip',
+      gym: 'skip',
+      journaling: 'optional',
     },
     shortenFactor: 0.5,
     minMinutes: 10,
