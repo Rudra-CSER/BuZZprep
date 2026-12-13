@@ -34,6 +34,18 @@ const envSchema = z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
 
+    // ── Connect with Claude (MCP) ─────────────────────────────────────────────
+    /** "off" turns off the MCP server at /mcp and its sign-in (OAuth) endpoints. */
+    MCP_SERVER: z.enum(['on', 'off']).default('on'),
+    /**
+     * The address that MCP clients use to reach this server, e.g. https://prep-api.example.com
+     * (the Cloudflare Tunnel hostname). Defaults to PUBLIC_APP_URL, which works only when the
+     * web app forwards /mcp, /oauth/* and /.well-known/oauth-* to this server.
+     */
+    MCP_PUBLIC_URL: z.url().optional(),
+    /** Hosts an MCP client may send people back to after they allow access (comma separated). */
+    MCP_REDIRECT_HOSTS: z.string().default('claude.ai,claude.com'),
+
     // ── Email (optional) ───────────────────────────────────────────────────────
     /**
      * SMTP server for password reset emails, e.g. smtps://user:password@smtp.example.com:465.
@@ -112,6 +124,24 @@ const envSchema = z
         message: 'SMTP_URL must start with smtp:// or smtps://',
       });
     }
+    if (env.MCP_PUBLIC_URL) {
+      const url = new URL(env.MCP_PUBLIC_URL);
+      const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+      if (url.protocol !== 'https:' && !local) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MCP_PUBLIC_URL'],
+          message: 'MCP_PUBLIC_URL must be an https:// address',
+        });
+      }
+      if (url.search || url.hash) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MCP_PUBLIC_URL'],
+          message: 'MCP_PUBLIC_URL must not have a query or fragment',
+        });
+      }
+    }
     if (env.REGISTRATION_MODE === 'invite' && !env.INVITE_CODE) {
       ctx.addIssue({
         code: 'custom',
@@ -127,6 +157,10 @@ export type Env = z.infer<typeof envSchema> & {
   cookieSecure: boolean;
   pushEnabled: boolean;
   trustProxy: boolean | number | string;
+  mcpEnabled: boolean;
+  /** Origin of the MCP server (no trailing slash): MCP_PUBLIC_URL, or else the app origin. */
+  mcpBaseUrl: string;
+  mcpRedirectHosts: string[];
 };
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
@@ -154,6 +188,11 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     cookieSecure: appOrigin.startsWith('https://'),
     pushEnabled: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
+    mcpEnabled: env.MCP_SERVER === 'on',
+    mcpBaseUrl: env.MCP_PUBLIC_URL ? new URL(env.MCP_PUBLIC_URL).origin : appOrigin,
+    mcpRedirectHosts: env.MCP_REDIRECT_HOSTS.split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean),
   };
 }
 

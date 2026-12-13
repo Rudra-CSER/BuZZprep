@@ -1,4 +1,9 @@
-import type { ReminderInput, ReminderPatch, ReminderRule } from '@buzzprep/shared';
+import {
+  reminderProblems,
+  type ReminderInput,
+  type ReminderPatch,
+  type ReminderRule,
+} from '@buzzprep/shared';
 import type { Types } from 'mongoose';
 import { Activity, Reminder, type IReminder } from '../../db/models';
 import { badRequest, notFound } from '../../lib/errors';
@@ -78,8 +83,18 @@ export async function updateReminder(
   id: Types.ObjectId,
   patch: ReminderPatch,
 ) {
+  const current = await Reminder.findOne({ _id: id, userId }).lean<IReminder>();
+  if (!current) throw notFound('Reminder');
   const $set: Record<string, unknown> = { ...patch };
   if ('activityId' in patch) $set.activityId = await assertActivity(userId, patch.activityId);
+  // The rule must still make sense as a whole once the patch is applied.
+  const problems = reminderProblems({
+    anchor: patch.anchor ?? current.anchor,
+    time: 'time' in patch ? patch.time : current.time,
+    recurrence: 'recurrence' in patch ? patch.recurrence : current.recurrence,
+    activity: 'activityId' in $set ? $set.activityId : current.activityId,
+  });
+  if (problems.length > 0) throw badRequest(problems[0]!.message);
   const reminder = await Reminder.findOneAndUpdate(
     { _id: id, userId },
     { $set },

@@ -90,6 +90,18 @@ The preparation journey: goal, dates and milestones. One plan is `active` at a t
 | `milestones[]`                                              | `{ title, dueDate, completed, completedAt, note }`       |
 | `sourceTemplate`                                            | Which template generated it, if any.                     |
 
+### Connected apps (MCP)
+
+Claude and other MCP apps that a user allowed (see [MCP.md](MCP.md)).
+
+- `mcp_clients`: apps registered through OAuth dynamic registration (`clientId`, the registration).
+- `mcp_auth_requests`: an "Allow this app?" request waiting on the consent page; TTL 15 minutes.
+- `mcp_connections`: one per user and app (`userId`, `clientId`, `clientName`, `lastUsedAt`).
+- `mcp_codes`: one-time authorization codes, SHA-256 hashed; TTL 10 minutes.
+- `mcp_tokens`: access (1 hour) and refresh (60 days) tokens, SHA-256 hashed, removed with their connection.
+
+Codes, tokens and connections are deleted with the account; codes and tokens are left out of the data export.
+
 ## Scheduling
 
 ### `scheduletemplates`

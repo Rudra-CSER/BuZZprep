@@ -32,6 +32,10 @@ export const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       {
+        path: '/connect/authorize',
+        lazy: lazy(() => import('@/features/connect/ConnectAuthorizePage'), 'ConnectAuthorizePage'),
+      },
+      {
         path: '/onboarding',
         lazy: lazy(() => import('@/features/onboarding/OnboardingPage'), 'OnboardingPage'),
       },

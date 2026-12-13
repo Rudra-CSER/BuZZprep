@@ -6,7 +6,13 @@ import {
   THEME_PREFERENCES,
   WORK_PRESSURES,
 } from '../constants';
-import { localDateSchema, localTimeSchema, timezoneSchema, weekdaysSchema } from './common';
+import {
+  localDateSchema,
+  localTimeSchema,
+  timezoneSchema,
+  weekdaysSchema,
+  withoutDefaults,
+} from './common';
 
 const text = (max: number) => z.string().trim().max(max);
 
@@ -122,6 +128,8 @@ export const milestoneInputSchema = z.object({
   note: text(500).nullish(),
 });
 export type MilestoneInput = z.infer<typeof milestoneInputSchema>;
+export const milestonePatchSchema = z.object(withoutDefaults(milestoneInputSchema.shape)).partial();
+export type MilestonePatch = z.infer<typeof milestonePatchSchema>;
 
 const planFields = {
   title: text(120).min(1),
@@ -142,5 +150,5 @@ export const planInputSchema = z.object(planFields).refine((p) => p.deadline > p
 });
 export type PlanInput = z.infer<typeof planInputSchema>;
 
-export const planPatchSchema = z.object(planFields).partial();
+export const planPatchSchema = z.object(withoutDefaults(planFields)).partial();
 export type PlanPatch = z.infer<typeof planPatchSchema>;

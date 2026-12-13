@@ -53,7 +53,10 @@ export async function updateMilestone(
   input: Partial<MilestoneInput>,
 ) {
   const $set: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(input)) $set[`milestones.$.${k}`] = v;
+  for (const [k, v] of Object.entries(input)) {
+    if (v !== undefined) $set[`milestones.$.${k}`] = v;
+  }
+  if (Object.keys($set).length === 0) throw badRequest('Nothing to update');
   if (input.completed !== undefined) {
     $set['milestones.$.completedAt'] = input.completed ? new Date() : null;
   }

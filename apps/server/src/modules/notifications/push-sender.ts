@@ -62,9 +62,12 @@ export function createWebPushSender(env: Env): PushSender {
         return { statusCode: result.statusCode };
       } catch (err) {
         const e = err as { statusCode?: number; body?: string; message?: string };
+        const statusCode = typeof e.statusCode === 'number' ? e.statusCode : null;
+        // The push service's response body is never stored or returned to the client: it could
+        // carry anything the endpoint answered.
         throw new PushSendError(
-          e.body?.slice(0, 300) || e.message || 'Push request failed',
-          typeof e.statusCode === 'number' ? e.statusCode : null,
+          statusCode ? `The push service answered ${statusCode}` : 'Push request failed',
+          statusCode,
         );
       }
     },

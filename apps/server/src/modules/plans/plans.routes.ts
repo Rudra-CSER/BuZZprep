@@ -1,4 +1,4 @@
-import { milestoneInputSchema, planPatchSchema } from '@buzzprep/shared';
+import { milestoneInputSchema, milestonePatchSchema, planPatchSchema } from '@buzzprep/shared';
 import { Router } from 'express';
 import type { AppContext } from '../../context';
 import { parseId } from '../../lib/params';
@@ -51,7 +51,7 @@ export function plansRouter(ctx: AppContext): Router {
 
   r.patch('/:id/milestones/:milestoneId', async (req, res) => {
     const { userId } = auth(req);
-    const input = milestoneInputSchema.partial().parse(req.body);
+    const input = milestonePatchSchema.parse(req.body);
     const plan = await updateMilestone(
       userId,
       parseId(req.params.id, 'Plan'),

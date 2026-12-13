@@ -15,6 +15,7 @@ import {
   objectIdSchema,
   refSchema,
   weekdaysSchema,
+  withoutDefaults,
 } from './common';
 
 const interval = z.number().int().min(1).max(52).default(1);
@@ -87,7 +88,7 @@ const activityFields = {
 };
 
 export const activityInputSchema = z.object(activityFields);
-export const activityPatchSchema = z.object(activityFields).partial();
+export const activityPatchSchema = z.object(withoutDefaults(activityFields)).partial();
 export type ActivityInput = z.infer<typeof activityInputSchema>;
 export type ActivityPatch = z.infer<typeof activityPatchSchema>;
 
@@ -173,19 +174,26 @@ type ReminderShape = {
   recurrence?: unknown;
 };
 
-function checkReminder(v: ReminderShape & { activity?: unknown }, ctx: z.RefinementCtx) {
+/** Problems with a whole reminder rule, as messages keyed by field. Shared by create and update. */
+export function reminderProblems(
+  v: ReminderShape & { activity?: unknown },
+): { path: string; message: string }[] {
+  const out: { path: string; message: string }[] = [];
   if ((v.anchor === 'activity_start' || v.anchor === 'activity_end') && !v.activity) {
-    ctx.addIssue({
-      code: 'custom',
-      message: 'Activity reminders need an activity',
-      path: ['anchor'],
-    });
+    out.push({ path: 'anchor', message: 'Activity reminders need an activity' });
   }
   if ((v.anchor === 'time' || v.anchor === 'milestone') && !v.time) {
-    ctx.addIssue({ code: 'custom', message: 'A time is required', path: ['time'] });
+    out.push({ path: 'time', message: 'A time is required' });
   }
   if (v.anchor === 'time' && !v.recurrence) {
-    ctx.addIssue({ code: 'custom', message: 'Choose which days', path: ['recurrence'] });
+    out.push({ path: 'recurrence', message: 'Choose which days' });
+  }
+  return out;
+}
+
+function checkReminder(v: ReminderShape & { activity?: unknown }, ctx: z.RefinementCtx) {
+  for (const p of reminderProblems(v)) {
+    ctx.addIssue({ code: 'custom', message: p.message, path: [p.path] });
   }
 }
 
@@ -193,7 +201,7 @@ export const reminderInputSchema = z
   .object({ ...reminderFields, activityId: objectIdSchema.nullish() })
   .superRefine((v, ctx) => checkReminder({ ...v, activity: v.activityId }, ctx));
 export const reminderPatchSchema = z
-  .object({ ...reminderFields, activityId: objectIdSchema.nullish() })
+  .object(withoutDefaults({ ...reminderFields, activityId: objectIdSchema.nullish() }))
   .partial();
 export type ReminderInput = z.infer<typeof reminderInputSchema>;
 export type ReminderPatch = z.infer<typeof reminderPatchSchema>;

@@ -7,11 +7,14 @@ import { createMailer } from './lib/mailer';
 import { createAiService } from './modules/ai/ai.service';
 import { errorHandler } from './middleware/error-handler';
 import { securityHeaders } from './middleware/security-headers';
+import { mcpRootRouter } from './modules/mcp/mcp.routes';
+import { BuzzprepOAuthProvider } from './modules/mcp/oauth.provider';
 import { createApiRouter } from './routes';
 import { serveWebApp } from './web';
 
 /**
- * The Express application: security headers, request logging, the API and the PWA.
+ * The Express application: security headers, request logging, the API, the MCP server and
+ * the PWA.
  * `ai` defaults to the providers configured in the environment (tests may pass fakes).
  */
 export function createApp(
@@ -40,7 +43,10 @@ export function createApp(
   }
   app.use(cookieParser());
 
-  app.use('/api', createApiRouter(ctx));
+  const mcpProvider = new BuzzprepOAuthProvider(env);
+  app.use('/api', createApiRouter(ctx, mcpProvider));
+  // MCP server and its OAuth endpoints live at the root: clients look for /.well-known there.
+  if (env.mcpEnabled) app.use(mcpRootRouter(ctx, mcpProvider));
   if (env.WEB_DIST_DIR) serveWebApp(app, env.WEB_DIST_DIR);
 
   app.use(errorHandler);

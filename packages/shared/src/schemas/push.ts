@@ -1,19 +1,36 @@
 import { z } from 'zod';
 
+/**
+ * Hosts of the browsers' push services (Chrome/Android/Samsung, Firefox, Safari/iOS, Edge).
+ * The server POSTs to a subscription's endpoint, so any other address is refused: otherwise a
+ * signed-in user could make the server call internal addresses.
+ */
+export const PUSH_SERVICE_HOSTS = [
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'push.services.mozilla.com',
+  'push.apple.com',
+  'notify.windows.com',
+] as const;
+
+export function isPushServiceEndpoint(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    return (
+      url.protocol === 'https:' &&
+      !url.port &&
+      PUSH_SERVICE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const pushSubscriptionSchema = z.object({
-  endpoint: z
-    .string()
-    .max(2048)
-    .refine(
-      (v) => {
-        try {
-          return new URL(v).protocol === 'https:';
-        } catch {
-          return false;
-        }
-      },
-      { message: 'Push endpoints must be https URLs' },
-    ),
+  endpoint: z.string().max(2048).refine(isPushServiceEndpoint, {
+    message: 'Push endpoints must be https addresses of a browser push service',
+  }),
   expirationTime: z.number().nullish(),
   keys: z.object({
     p256dh: z.string().min(16).max(256),

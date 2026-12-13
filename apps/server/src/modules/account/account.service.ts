@@ -1,12 +1,13 @@
 import type { ChangePasswordInput, UpdateAccountInput } from '@buzzprep/shared';
 import type { Types } from 'mongoose';
-import { User, USER_OWNED_MODELS, type IUser } from '../../db/models';
+import { PasswordReset, User, USER_OWNED_MODELS, type IUser } from '../../db/models';
 import { notFound, unauthorized } from '../../lib/errors';
 import { toApi } from '../../lib/serialize';
 import { publicUser } from '../auth/auth.service';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { deleteOtherSessions } from '../auth/session';
 import { deleteUserAudio } from '../journal/recordings.service';
+import { removeAllConnections } from '../mcp/oauth.provider';
 
 export async function updateAccount(userId: Types.ObjectId, input: UpdateAccountInput) {
   const user = await User.findByIdAndUpdate(
@@ -18,7 +19,10 @@ export async function updateAccount(userId: Types.ObjectId, input: UpdateAccount
   return publicUser(user);
 }
 
-/** Change the password and sign out every other device. */
+/**
+ * Change the password and sign out every other device. Unused reset links and connected apps
+ * (Claude and other MCP clients) are signed out too.
+ */
 export async function changePassword(
   userId: Types.ObjectId,
   currentSessionId: Types.ObjectId,
@@ -37,8 +41,15 @@ export async function changePassword(
       },
     },
   );
-  await deleteOtherSessions(userId, currentSessionId);
+  await Promise.all([
+    deleteOtherSessions(userId, currentSessionId),
+    PasswordReset.deleteMany({ userId }),
+    removeAllConnections(userId),
+  ]);
 }
+
+/** Collections of sign-in secrets (hashed tokens and codes), never exported. */
+const SECRET_COLLECTIONS = new Set(['sessions', 'passwordResets', 'mcpCodes', 'mcpTokens']);
 
 /**
  * Everything stored about the user, as JSON (data portability). No session tokens, reset links
@@ -48,7 +59,7 @@ export async function exportAccountData(userId: Types.ObjectId) {
   const user = await User.findById(userId).lean<IUser>();
   const data: Record<string, unknown> = {};
   for (const [name, model] of Object.entries(USER_OWNED_MODELS)) {
-    if (name === 'sessions' || name === 'passwordResets') continue;
+    if (SECRET_COLLECTIONS.has(name)) continue;
     const docs = await model.find({ userId }).lean();
     data[name] = toApi(docs, name === 'pushSubscriptions' ? ['userId', 'keys'] : ['userId']);
   }
