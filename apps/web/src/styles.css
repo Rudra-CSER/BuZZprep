@@ -223,6 +223,8 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     background: var(--background);
+    /* No rubber-band bounce of the whole app; scrolling areas bounce inside themselves. */
+    overscroll-behavior-y: none;
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;

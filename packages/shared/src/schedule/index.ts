@@ -7,3 +7,4 @@ export * from './modes';
 export * from './expand';
 export * from './status';
 export * from './slots';
+export * from './pomodoro';

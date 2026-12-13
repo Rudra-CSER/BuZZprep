@@ -10,6 +10,7 @@ import {
 import { Check } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { occurrenceRange } from '@/lib/format';
+import { scrollPageToElement } from '@/lib/scroll';
 import { catVar, cn } from '@/lib/utils';
 
 const HOUR = 54; // px per hour
@@ -100,10 +101,7 @@ export function DayTimeline({
     // Scroll to "now" on today, otherwise to the first non-sleep block.
     const firstAwake = blocks.find((b) => b.o.category !== 'sleep');
     const target = nowTop ?? firstAwake?.top ?? 0;
-    window.scrollTo({
-      top: Math.max(0, (scroller.current?.offsetTop ?? 0) + target - 160),
-      behavior: 'instant' as ScrollBehavior,
-    });
+    if (scroller.current) scrollPageToElement(scroller.current, target - 160);
     // Only on date change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
