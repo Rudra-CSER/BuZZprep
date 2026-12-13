@@ -4,6 +4,7 @@ import {
   createHandlerBoundToURL,
   precacheAndRoute,
 } from 'workbox-precaching';
+import { copyResponse, type RouteHandlerCallback } from 'workbox-core';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 
 declare let self: ServiceWorkerGlobalScope;
@@ -34,11 +35,16 @@ const SERVER_PAGES = [/^\/api\//, /^\/mcp$/, /^\/oauth\//, /^\/\.well-known\//];
 // ── App shell: precached build, SPA navigation fallback (never for /api) ─────
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
-registerRoute(
-  new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    denylist: SERVER_PAGES,
-  }),
-);
+// When the precached index.html is missing (a cache the browser evicted, an update still
+// installing), Workbox fetches it from the network, and Cloudflare answers /index.html with a
+// redirect to /. Safari refuses a page that a service worker answers with a redirected response
+// ("Response served by service worker has redirections"), so hand back a plain copy instead.
+const appShell = createHandlerBoundToURL('/index.html');
+const navigationHandler: RouteHandlerCallback = async (options) => {
+  const response = await appShell(options);
+  return response.redirected ? copyResponse(response) : response;
+};
+registerRoute(new NavigationRoute(navigationHandler, { denylist: SERVER_PAGES }));
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
