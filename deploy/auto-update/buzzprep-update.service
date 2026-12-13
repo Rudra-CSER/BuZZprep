@@ -1,0 +1,11 @@
+[Unit]
+Description=Update buZZprep when main changes on GitHub
+Documentation=https://github.com/Rudra-CSER/BuZZprep/blob/main/docs/DEPLOYMENT.md#automatic-updates
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/buzzprep-update
+# A build after a change takes a few minutes.
+TimeoutStartSec=30min
