@@ -19,6 +19,7 @@ import { remindersRouter } from './modules/reminders/reminders.routes';
 import { activitiesRouter } from './modules/schedule/activities.routes';
 import { agendaRouter } from './modules/schedule/agenda.routes';
 import { dayModesRouter } from './modules/schedule/day-modes.routes';
+import { studyPlanRouter } from './modules/schedule/study-plan.routes';
 import { occurrencesRouter } from './modules/schedule/occurrences.routes';
 import { schedulesRouter } from './modules/schedule/schedules.routes';
 
@@ -57,6 +58,7 @@ export function createApiRouter(ctx: AppContext): Router {
   api.use('/v1/agenda', agendaRouter(ctx));
   api.use('/v1/occurrences', occurrencesRouter(ctx));
   api.use('/v1/day-modes', dayModesRouter(ctx));
+  api.use('/v1/study-plan', studyPlanRouter(ctx));
 
   // Reminders and delivery
   api.use('/v1/reminders', remindersRouter(ctx));

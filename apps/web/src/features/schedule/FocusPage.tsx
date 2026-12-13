@@ -1,4 +1,11 @@
-import { CATEGORY_META, pomodoroAt, pomodoroPhases, type PomodoroPosition } from '@buzzprep/shared';
+import {
+  CATEGORY_META,
+  POMODORO_STYLE_LABELS,
+  pomodoroAt,
+  pomodoroPhases,
+  resolvePomodoro,
+  type PomodoroPosition,
+} from '@buzzprep/shared';
 import { Pause, Play, Plus, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -58,8 +65,10 @@ const minutes = (value: number) => `${Math.round(value)} min`;
 
 /**
  * "Start today's session": a distraction-free Pomodoro timer. The planned time is split into
- * 25-minute focus rounds with short breaks; the dial fills as each round passes, "+5 min" adds
- * time, and finishing records the real minutes spent.
+ * focus rounds and breaks in the style chosen for the day (25/5, 50/10 or the user's own); the
+ * dial fills as each round passes, a bell starts each round and a quack each break, "+5 min"
+ * adds time, and finishing records the real minutes spent. When the day starts with revision,
+ * the first minutes say what to revise.
  */
 export function FocusPage() {
   const { activityId, date } = useParams();
@@ -90,7 +99,10 @@ export function FocusPage() {
 
   const plannedMinutes = data?.occurrence.durationMinutes ?? 0;
   const totalMinutes = plannedMinutes + timer.extraMinutes;
-  const phases = useMemo(() => pomodoroPhases(totalMinutes), [totalMinutes]);
+  const studyPlan = data?.occurrence.studyPlan ?? null;
+  const pomodoro = studyPlan?.pomodoro ?? null;
+  const settings = useMemo(() => resolvePomodoro(pomodoro), [pomodoro]);
+  const phases = useMemo(() => pomodoroPhases(totalMinutes, settings), [totalMinutes, settings]);
   // The shared clock can trail the moment the timer started by a tick: never count below zero,
   // or the dial jumps above the planned time for a second after pressing Start.
   const elapsed = Math.max(
@@ -101,7 +113,8 @@ export function FocusPage() {
   const over = at.overtimeMs > 0;
   const onBreak = !over && at.phase?.kind === 'break';
 
-  // Chime when a round or break ends (not on first render, and not after reopening the screen).
+  // A bell when a round starts, a quack when a break starts, a chime at the end (not on first
+  // render, and not after reopening the screen).
   const stage = !data ? 'loading' : over ? 'over' : `${at.index}`;
   const lastStage = useRef(stage);
   useEffect(() => {
@@ -120,6 +133,16 @@ export function FocusPage() {
   }
 
   const o = data.occurrence;
+  const revisionMinutes = studyPlan?.revisionMinutes ?? 0;
+  const revising = !over && !onBreak && revisionMinutes > 0 && elapsed < revisionMinutes * 60_000;
+  const styleLabel = POMODORO_STYLE_LABELS[pomodoro?.style ?? 'classic'];
+
+  // The first tap allows sound; ring the bell then if the session has only just started.
+  const onFirstTap = () => {
+    if (unlockChime() && sound && !timer.pausedAt && elapsed < 15_000 && !onBreak) {
+      playChime('focus');
+    }
+  };
 
   const togglePause = () =>
     setTimer((t) =>
@@ -176,7 +199,7 @@ export function FocusPage() {
       // stay reachable however the phone is turned.
       className="fixed inset-x-0 top-0 z-50 flex h-dvh flex-col overflow-y-auto overscroll-contain bg-background pt-[max(var(--safe-top),0.75rem)] safe-x"
       style={catVar(o.category)}
-      onPointerDown={unlockChime}
+      onPointerDown={onFirstTap}
     >
       <StatusBarBackdrop />
       <div className="flex shrink-0 items-center justify-between px-4 pt-1 short:pt-0">
@@ -188,7 +211,7 @@ export function FocusPage() {
           variant="ghost"
           size="icon"
           onClick={toggleSound}
-          aria-label="Chime when a round ends"
+          aria-label="Sounds for rounds and breaks"
           aria-pressed={sound}
         >
           {sound ? <Volume2 /> : <VolumeX className="text-muted-foreground" />}
@@ -212,6 +235,12 @@ export function FocusPage() {
           >
             {status}
           </p>
+          {revising ? (
+            <p className="max-w-sm rounded-[12px] bg-primary/10 px-3 py-1.5 text-[13px] text-primary">
+              First {revisionMinutes} min: revise yesterday’s{' '}
+              {studyPlan?.reviseSubjects.length ? studyPlan.reviseSubjects.join(', ') : 'study'}
+            </p>
+          ) : null}
         </div>
 
         <Dial at={at} over={over} paused={!!timer.pausedAt}>
@@ -223,7 +252,7 @@ export function FocusPage() {
               ? `over your ${minutes(totalMinutes)}`
               : timer.extraMinutes > 0
                 ? `${minutes(plannedMinutes)} + ${minutes(timer.extraMinutes)} added`
-                : `of ${minutes(plannedMinutes)}`}
+                : `of ${minutes(plannedMinutes)} · ${styleLabel}`}
           </span>
         </Dial>
 

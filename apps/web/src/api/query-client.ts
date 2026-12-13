@@ -79,6 +79,7 @@ export function invalidateSchedule() {
     queryClient.invalidateQueries({ queryKey: ['review'] }),
     queryClient.invalidateQueries({ queryKey: ['occurrence'] }),
     queryClient.invalidateQueries({ queryKey: ['notifications-upcoming'] }),
+    queryClient.invalidateQueries({ queryKey: ['study-plan'] }),
   ]);
 }
 

@@ -117,3 +117,64 @@ export function pomodoroAt(phases: PomodoroPhase[], elapsedMs: number): Pomodoro
     completedRounds,
   };
 }
+
+/** The ways a study session can be split: the two classic Pomodoro ratios or your own. */
+export const POMODORO_STYLES = ['classic', 'deep', 'custom'] as const;
+export type PomodoroStyle = (typeof POMODORO_STYLES)[number];
+
+/** A session's Pomodoro style; `custom` carries its own round and break lengths. */
+export interface PomodoroChoice {
+  style: PomodoroStyle;
+  focusMinutes?: number | null;
+  breakMinutes?: number | null;
+  /** Custom only: a long break (three short breaks long) follows every this many rounds. */
+  roundsBeforeLongBreak?: number | null;
+}
+
+export const POMODORO_PRESETS: Record<Exclude<PomodoroStyle, 'custom'>, PomodoroSettings> = {
+  /** 25 minutes on, 5 off, 15 after every fourth round. */
+  classic: DEFAULT_POMODORO,
+  /** 50 minutes on, 10 off, 20 after every third round. */
+  deep: { focusMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, roundsBeforeLongBreak: 3 },
+};
+
+export const POMODORO_STYLE_LABELS: Record<PomodoroStyle, string> = {
+  classic: 'Classic 25/5',
+  deep: 'Deep 50/10',
+  custom: 'Your own',
+};
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/** The round and break lengths for a choice; anything missing falls back to Classic. */
+export function resolvePomodoro(choice?: PomodoroChoice | null): PomodoroSettings {
+  if (!choice || choice.style === 'classic') return POMODORO_PRESETS.classic;
+  if (choice.style === 'deep') return POMODORO_PRESETS.deep;
+  const focus = clamp(Math.round(choice.focusMinutes ?? 25), 5, 120);
+  const rest = clamp(Math.round(choice.breakMinutes ?? 5), 0, 30);
+  return {
+    focusMinutes: focus,
+    shortBreakMinutes: rest,
+    longBreakMinutes: rest * 3,
+    roundsBeforeLongBreak: clamp(Math.round(choice.roundsBeforeLongBreak ?? 4), 1, 12),
+  };
+}
+
+/**
+ * Minutes to plan for `rounds` focus rounds: each round with the break that follows it, so
+ * four Classic rounds make the two hours people expect. The timer folds the last break into
+ * the final round.
+ */
+export function pomodoroSessionMinutes(rounds: number, settings: PomodoroSettings): number {
+  const n = Math.max(0, Math.floor(rounds));
+  let total = 0;
+  for (let round = 1; round <= n; round++) {
+    const long =
+      round < n &&
+      settings.roundsBeforeLongBreak > 0 &&
+      round % settings.roundsBeforeLongBreak === 0;
+    total +=
+      settings.focusMinutes + (long ? settings.longBreakMinutes : settings.shortBreakMinutes);
+  }
+  return total;
+}

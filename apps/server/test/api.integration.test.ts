@@ -367,6 +367,55 @@ describe.skipIf(!MONGO)('API integration (MongoDB)', () => {
     expect(activity.body.activity.durationMinutes).toBe(60);
   });
 
+  it('plans a day’s study time and Pomodoro style, and spreads a vacation over later days', async () => {
+    const tomorrow = addDays(today, 1);
+    const before = await ada.get(`/api/v1/study-plan/${tomorrow}`);
+    expect(before.status).toBe(200);
+    const routine: number = before.body.routineMinutes;
+    expect(routine).toBeGreaterThan(0);
+
+    const set = await ada
+      .put(`/api/v1/study-plan/${tomorrow}`)
+      .set(H)
+      .send({ targetMinutes: routine + 30, pomodoro: { style: 'deep' } });
+    expect(set.status).toBe(200);
+    expect(set.body.study.targetMinutes).toBe(routine + 30);
+    expect(set.body.defaultPomodoro).toEqual({ style: 'deep' });
+    expect(set.body.studyMinutes).toBeGreaterThanOrEqual(routine);
+    const agenda = await ada.get('/api/v1/agenda').query({ from: tomorrow, to: tomorrow });
+    const planned = agenda.body.occurrences.filter(
+      (o: { studyPlan?: { pomodoro: unknown } }) => o.studyPlan,
+    );
+    expect(planned.length).toBeGreaterThan(0);
+    expect(planned[0].studyPlan.pomodoro).toEqual({ style: 'deep' });
+
+    const parsed = await ada
+      .post('/api/v1/study-plan/parse')
+      .set(H)
+      .send({ text: '2 hours of 50/10, done by 11' });
+    expect(parsed.body.plan).toMatchObject({
+      targetMinutes: 120,
+      endBy: '23:00',
+      pomodoro: { style: 'deep' },
+      source: 'app',
+    });
+
+    // Three vacation days: their study time comes back on the days after, not all at once.
+    const vacationEnd = addDays(tomorrow, 2);
+    await ada
+      .put(`/api/v1/day-modes/${tomorrow}`)
+      .set(H)
+      .send({ mode: 'vacation', until: vacationEnd });
+    const after = await ada.get(`/api/v1/study-plan/${addDays(vacationEnd, 1)}`);
+    expect(after.body.vacationMinutes).toBeGreaterThan(0);
+    expect(after.body.vacationMinutes).toBeLessThan(routine * 3);
+    await ada
+      .put(`/api/v1/day-modes/${tomorrow}`)
+      .set(H)
+      .send({ mode: 'normal', until: vacationEnd });
+    await ada.put(`/api/v1/study-plan/${tomorrow}`).set(H).send({});
+  });
+
   it('builds the dashboard', async () => {
     const res = await ada.get('/api/v1/dashboard');
     expect(res.status).toBe(200);

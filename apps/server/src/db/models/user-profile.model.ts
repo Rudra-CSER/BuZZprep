@@ -2,6 +2,7 @@ import type {
   JournalPrefs,
   ModeRules,
   OnboardingAnswers,
+  PomodoroChoice,
   ProfileInput,
   ThemePreference,
 } from '@buzzprep/shared';
@@ -17,6 +18,8 @@ export interface IUserProfile extends Omit<ProfileInput, 'theme'> {
   onboardingAnswers: OnboardingAnswers | null;
   /** Journal preferences; null until changed (read through resolveJournalPrefs). */
   journal: Partial<JournalPrefs> | null;
+  /** The Pomodoro style last chosen; null until one is (Classic). */
+  pomodoro: PomodoroChoice | null;
   onboardingCompletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -45,6 +48,7 @@ const profileSchema = new Schema<IUserProfile>(
     modeRules: { ...mixed, default: null },
     onboardingAnswers: { ...mixed, default: null },
     journal: { ...mixed, default: null },
+    pomodoro: { ...mixed, default: null },
     onboardingCompletedAt: { type: Date, default: null },
   },
   { timestamps: true, minimize: false },

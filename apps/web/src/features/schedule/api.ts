@@ -1,7 +1,9 @@
 import type {
   ActivityCreateInput,
   ActivityUpdateInput,
+  DayStudyPlanInput,
   LocalDate,
+  PomodoroChoice,
   ScheduleMode,
   SlotSuggestion,
 } from '@buzzprep/shared';
@@ -192,4 +194,52 @@ export function updateActivity(activityId: string, body: ActivityUpdateInput) {
 /** Removes an activity from the routine; its past check-ins are kept. */
 export function archiveActivity(activityId: string) {
   return api(`/v1/activities/${activityId}`, { method: 'DELETE' });
+}
+
+// ── A day's study plan ───────────────────────────────────────────────────────
+
+export interface DayStudyPlanView {
+  date: LocalDate;
+  today: LocalDate;
+  mode: ScheduleMode;
+  study: DayStudyPlanInput | null;
+  defaultPomodoro: PomodoroChoice | null;
+  /** Study time the day now has, with everything below added. */
+  studyMinutes: number;
+  /** Study time from the routine alone. */
+  routineMinutes: number;
+  catchUpMinutes: number;
+  vacationMinutes: number;
+  revisionMinutes: number;
+  sessions: number;
+}
+
+export interface ParsedStudyPlan {
+  targetMinutes: number | null;
+  endBy: string | null;
+  pomodoro: PomodoroChoice | null;
+  source: 'app' | 'ai';
+}
+
+export function useDayStudyPlan(date: LocalDate | undefined) {
+  return useQuery({
+    queryKey: ['study-plan', date],
+    queryFn: () => api<DayStudyPlanView>(`/v1/study-plan/${date}`),
+    enabled: !!date,
+  });
+}
+
+export function useSaveDayStudyPlan() {
+  return useMutation({
+    mutationFn: (v: { date: LocalDate; plan: DayStudyPlanInput }) =>
+      api<DayStudyPlanView>(`/v1/study-plan/${v.date}`, { method: 'PUT', body: v.plan }),
+    onSettled: () => invalidateSchedule(),
+  });
+}
+
+export function useParseStudyPlan() {
+  return useMutation({
+    mutationFn: (text: string) =>
+      api<{ plan: ParsedStudyPlan }>('/v1/study-plan/parse', { method: 'POST', body: { text } }),
+  });
 }

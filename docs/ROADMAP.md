@@ -40,8 +40,9 @@ buZZprep is built in phases. Each phase ends with a report: what's done, what's 
 
 - Routines (several, one active; duplicate, rename, delete), activities with recurrence, priority, essential/blocking flags, per-activity reminders, and gradual time shifts.
 - Home: day strip (04:00 → 04:00), Now/Next with Start session and Mark done, sessions needing a decision, today's list, last 7 days, progress, reminders, milestones.
-- Day, week and month views; session sheet (done, skip, +15/+30/+60 minutes, find a free slot, notes); focus timer that keeps the screen awake where supported, splits the session into 25-minute Pomodoro rounds with short breaks, fills as each round passes and can add 5 minutes at a time.
-- Day modes (normal, busy, low energy, recovery) for one day or a range, with per-category rules; essential activities are never changed.
+- Day, week and month views; session sheet (done, skip, +15/+30/+60 minutes, find a free slot, notes); focus timer that keeps the screen awake where supported, splits the session into Pomodoro rounds in the day's style (25/5, 50/10 or your own), rings a bell when a round starts and quacks when a break starts, fills as each round passes and can add 5 minutes at a time.
+- Study plan on Home for today or tomorrow: extra time (+30 min, +1 h, +2 h or custom), Pomodoro style, a time to finish by, or typed in words. Missed study comes back 15 minutes a day instead of all at once, light days add nothing, vacation time is spread over the days after it before the goal's end date, and each day starts with 10 to 20 minutes of revising the day before.
+- Day modes (normal, busy, low energy, recovery, vacation) for one day or a range, with per-category rules; essential activities are never changed.
 - Missed sessions are never auto-completed: after a grace period they need a decision, with free-slot suggestions.
 - Plan page: goal, companies, dates and milestones.
 

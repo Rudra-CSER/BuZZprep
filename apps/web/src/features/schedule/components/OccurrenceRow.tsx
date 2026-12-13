@@ -1,4 +1,10 @@
-import { CATEGORY_META, MODE_META, occurrenceTimeState, type Occurrence } from '@buzzprep/shared';
+import {
+  CATEGORY_META,
+  MODE_META,
+  occurrenceTimeState,
+  studyPlanNote,
+  type Occurrence,
+} from '@buzzprep/shared';
 import { CompleteCircle } from '@/components/ui/complete-circle';
 import { occurrenceRange } from '@/lib/format';
 import { catVar, cn } from '@/lib/utils';
@@ -28,7 +34,7 @@ export function OccurrenceRow({
   const modeNote =
     o.modeAction === 'shorten'
       ? `${o.durationMinutes} of ${o.plannedDurationMinutes} min (${MODE_META[o.mode].label.toLowerCase()})`
-      : null;
+      : studyPlanNote(o);
 
   return (
     <li

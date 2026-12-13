@@ -17,7 +17,11 @@ export async function loadDayModes(
   from: LocalDate,
   to: LocalDate,
 ): Promise<Record<LocalDate, ScheduleMode>> {
-  const plans = await DayPlan.find({ userId, date: { $gte: from, $lte: to } }).lean();
+  const plans = await DayPlan.find({
+    userId,
+    date: { $gte: from, $lte: to },
+    mode: { $ne: 'normal' },
+  }).lean();
   return Object.fromEntries(plans.map((p) => [p.date, p.mode]));
 }
 
@@ -29,7 +33,7 @@ export async function setDayMode(userId: Types.ObjectId, date: LocalDate, input:
   }
   for (const d of eachDate(date, until)) {
     if (input.mode === 'normal') {
-      await DayPlan.deleteOne({ userId, date: d });
+      await resetMode(userId, d);
     } else {
       await DayPlan.updateOne(
         { userId, date: d },
@@ -42,5 +46,11 @@ export async function setDayMode(userId: Types.ObjectId, date: LocalDate, input:
 }
 
 export async function clearDayMode(userId: Types.ObjectId, date: LocalDate): Promise<void> {
-  await DayPlan.deleteOne({ userId, date });
+  await resetMode(userId, date);
+}
+
+/** Back to Normal; the day's own study plan, if it has one, stays. */
+async function resetMode(userId: Types.ObjectId, date: LocalDate): Promise<void> {
+  await DayPlan.deleteOne({ userId, date, study: null });
+  await DayPlan.updateOne({ userId, date }, { $set: { mode: 'normal', note: null } });
 }
