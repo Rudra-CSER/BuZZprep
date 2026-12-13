@@ -28,18 +28,56 @@ interface DeclarativeNotification {
   actions?: Array<{ action: string; title: string }>;
 }
 
+// The server's own pages: the API, and the MCP server and the sign-in that Claude opens.
+const SERVER_PAGES = [/^\/api\//, /^\/mcp$/, /^\/oauth\//, /^\/\.well-known\//];
+
 // ── App shell: precached build, SPA navigation fallback (never for /api) ─────
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    // The server's own pages: the API, and the MCP server's sign-in that Claude opens.
-    denylist: [/^\/api\//, /^\/mcp$/, /^\/oauth\//, /^\/\.well-known\//],
+    denylist: SERVER_PAGES,
   }),
 );
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
+});
+
+// ── Pages the app must never answer ─────────────────────────────────────────
+// Copies of this worker from before the MCP server answered every /oauth/* page with the app,
+// which shows "This page doesn't exist" in Claude's sign-in sheet. Updates normally wait for the
+// user to tap Update, but a page stuck like that has no way to reach the toast. So when such a
+// page is open (or no page is), this version takes over at once and reloads it from the server.
+function isServerPage(client: Client) {
+  const { origin, pathname } = new URL(client.url);
+  return origin === self.location.origin && SERVER_PAGES.some((re) => re.test(pathname));
+}
+
+async function openWindows() {
+  return self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    (async () => {
+      const windows = await openWindows();
+      if (windows.length === 0 || windows.some(isServerPage)) await self.skipWaiting();
+    })(),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const stuck = (await openWindows()).filter(isServerPage);
+      if (stuck.length === 0) return;
+      await self.clients.claim();
+      await Promise.all(
+        stuck.map((client) => (client as WindowClient).navigate(client.url).catch(() => undefined)),
+      );
+    })(),
+  );
 });
 
 const HEADERS = { 'Content-Type': 'application/json', 'X-Requested-With': 'buzzprep' };
