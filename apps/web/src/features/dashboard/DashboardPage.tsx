@@ -14,14 +14,10 @@ import { longDate } from '@/lib/format';
 import { pluralize } from '@/lib/utils';
 import { useDashboard } from './api';
 import { DashboardSkeleton } from './components/DashboardSkeleton';
-import { JournalSection } from './components/JournalSection';
+import { GlanceSection } from './components/GlanceSection';
 import { Journey } from './components/Journey';
-import { MilestonesSection } from './components/MilestonesSection';
 import { NowPanel } from './components/NowPanel';
-import { ProgressSection } from './components/ProgressSection';
-import { RemindersSection } from './components/RemindersSection';
 import { StudyPlanCard } from './components/StudyPlanCard';
-import { WeekSection } from './components/WeekSection';
 
 export function DashboardPage() {
   const now = useNow();
@@ -63,7 +59,6 @@ export function DashboardPage() {
       <div className="grid gap-6 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:items-start">
         <div className="grid gap-6">
           <NowPanel data={data} agenda={agenda} now={now} onOpen={setSelected} />
-          <StudyPlanCard today={data.today} />
 
           {data.needsReview > 0 && (
             <Link
@@ -129,11 +124,8 @@ export function DashboardPage() {
         </div>
 
         <div className="grid gap-6">
-          <WeekSection data={data} />
-          <ProgressSection data={data} />
-          <RemindersSection data={data} zone={data.timezone} hour12={t.hour12} today={data.today} />
-          <MilestonesSection data={data} />
-          <JournalSection data={data} />
+          <StudyPlanCard today={data.today} />
+          <GlanceSection data={data} hour12={t.hour12} />
         </div>
       </div>
 

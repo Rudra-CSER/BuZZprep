@@ -2,7 +2,7 @@ import { addSubjectTracks, getTemplate, removeSubjectTrack } from '@buzzprep/sha
 import { Check, Plus, RotateCcw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Answers, Update } from '../types';
-import { requestKey, suggestRequestFrom, useGoalSuggestions } from './goal-suggestions';
+import { suggestionsFit, suggestRequestFrom, useGoalSuggestions } from './goal-suggestions';
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -16,15 +16,17 @@ export function SubjectSuggestionsPanel({ a, u }: { a: Answers; u: Update }) {
   const request = suggestRequestFrom(a);
   const canAsk = !!(request.goal || request.targetRole || request.skillName);
   const { state } = ctx;
-  const current = state.key === requestKey(request);
+  const fits = suggestionsFit(state, request);
+  const hasData = state.status === 'ready' && !!state.data;
+  const focus = request.targetRole || request.skillName || request.goal || '';
   const template = getTemplate(a.templateKey);
-  const subjects = current && state.status === 'ready' ? (state.data?.subjects ?? []) : [];
+  const subjects = hasData ? (state.data?.subjects ?? []) : [];
 
-  if (!current || state.status === 'idle') {
+  if (state.status === 'idle' || (!fits && !hasData && state.status !== 'loading')) {
     if (!canAsk) return null;
     return (
       <Button variant="tinted" className="w-fit" onClick={() => ctx.load(request)}>
-        <Sparkles /> Suggest subjects for {request.targetRole || request.skillName || request.goal}
+        <Sparkles /> Suggest subjects for {focus}
       </Button>
     );
   }
@@ -32,7 +34,7 @@ export function SubjectSuggestionsPanel({ a, u }: { a: Answers; u: Update }) {
     return (
       <p className="flex items-center gap-2 text-[14px] text-muted-foreground" aria-live="polite">
         <Sparkles aria-hidden className="size-4 animate-pulse text-primary" />
-        Finding subjects for {request.targetRole || request.skillName || request.goal}…
+        Finding subjects for {focus}…
       </p>
     );
   }
@@ -46,7 +48,14 @@ export function SubjectSuggestionsPanel({ a, u }: { a: Answers; u: Update }) {
       </div>
     );
   }
-  if (subjects.length === 0) return null;
+  if (subjects.length === 0) {
+    if (fits || !canAsk) return null;
+    return (
+      <Button variant="tinted" className="w-fit" onClick={() => ctx.load(request)}>
+        <Sparkles /> Suggest subjects for {focus}
+      </Button>
+    );
+  }
 
   const added = (title: string) => a.tracks.some((t) => same(t.title, title));
   const allAdded = subjects.every((s) => added(s.title));
@@ -69,14 +78,20 @@ export function SubjectSuggestionsPanel({ a, u }: { a: Answers; u: Update }) {
             </p>
           )}
         </div>
-        {!allAdded && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => u({ tracks: addSubjectTracks(a.tracks, subjects, a.templateKey) })}
-          >
-            Add all
+        {!fits && canAsk ? (
+          <Button size="sm" variant="ghost" onClick={() => ctx.load(request)}>
+            Suggest for “{focus}”
           </Button>
+        ) : (
+          !allAdded && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => u({ tracks: addSubjectTracks(a.tracks, subjects, a.templateKey) })}
+            >
+              Add all
+            </Button>
+          )
         )}
       </div>
       <ul className="divide-y">

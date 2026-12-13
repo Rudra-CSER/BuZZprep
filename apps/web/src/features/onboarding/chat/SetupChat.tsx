@@ -186,7 +186,7 @@ export function SetupChat({
           )}
         </ol>
 
-        {suggestions?.status === 'open' && !chat.pending && (
+        {suggestions?.status === 'open' && (
           <div className="mt-6">
             <SuggestionsCard
               key={suggestions.key}
@@ -200,7 +200,7 @@ export function SetupChat({
             />
           </div>
         )}
-        {chat.suggesting && !chat.pending && (
+        {chat.suggesting && (
           <div className="mt-5 flex items-center gap-2 text-[14px] text-muted-foreground">
             <Sparkles
               aria-hidden
@@ -211,6 +211,8 @@ export function SetupChat({
             />
             {chat.suggesting.status === 'loading' ? (
               <span aria-live="polite">Finding roles, companies and subjects for your goal…</span>
+            ) : chat.suggesting.status === 'empty' ? (
+              <span>No ideas for that goal yet. Name a role or field to get some.</span>
             ) : (
               <span>
                 Couldn’t load suggestions.{' '}
