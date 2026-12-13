@@ -136,6 +136,24 @@ docker image prune -f
 
 Indexes are created at startup; there are no manual migrations so far. Read the release notes before upgrading across versions. Installed apps pick up the new version and show **Update** the next time they're opened.
 
+### Automatic updates
+
+To have the server follow `main` on its own, run this once on the server, from the checkout:
+
+```bash
+sudo sh deploy/auto-update/install.sh                             # with docker-compose.yml
+sudo sh deploy/auto-update/install.sh docker-compose.tunnel.yml   # with the Cloudflare Tunnel setup
+```
+
+A systemd timer then checks GitHub every 2 minutes. When `main` has a new commit, it fast-forwards the checkout and runs `docker compose up -d --build --wait`; otherwise it does nothing. Nothing is stored on GitHub and no port is opened: the server only reads the repository.
+
+- It only fast-forwards: local edits to tracked files stop it instead of being overwritten. `.env` isn't tracked and is never touched.
+- A commit that fails to build leaves the running containers as they are. A failed commit isn't tried again every 2 minutes, the next commit is; `sudo buzzprep-update --retry` tries it again now.
+- `journalctl -u buzzprep-update -n 30` shows what it did, `sudo systemctl start buzzprep-update` checks right away, and `sudo systemctl disable --now buzzprep-update.timer` turns it off.
+- The checkout's folder and compose file are in `/etc/buzzprep-update.conf`. Run the install script again after files in `deploy/auto-update/` change.
+
+With the web app on Cloudflare (below), Workers Builds deploys the web app from the same push, so both sides update within minutes of a merge.
+
 ## Forgotten password
 
 **With email.** Set `SMTP_URL` (and `MAIL_FROM`) in `.env`, for example `smtps://user:password@smtp.example.com:465` from your mail provider, and restart. **Forgot your password?** on the sign-in page then emails a one-time link that works for 60 minutes. The new password is stored as an Argon2id hash, and every device signed in to that account is signed out.
@@ -199,7 +217,7 @@ Cloudflare can host the web app while the server runs elsewhere. `wrangler.jsonc
 
 The server itself can't run on Cloudflare Workers: it's a long-running Node.js process with a reminder scheduler, so it still needs a host from this guide (or a Cloudflare Tunnel to a computer that is always on). Until it's connected, every `/api` request gets `503` and the app says the server isn't connected yet.
 
-1. In the Cloudflare dashboard, **Workers & Pages → Create → Import a repository**, pick this repository and keep the build command `npm run build` and the deploy command `npx wrangler deploy`. The Worker's name must match `name` in `wrangler.jsonc` (`buzzprep`). Every push to the production branch deploys again.
+1. In the Cloudflare dashboard, **Workers & Pages → Create → Import a repository**, pick this repository and keep the build command `npm run build` and the deploy command `npx wrangler deploy`. The Worker's name must match `name` in `wrangler.jsonc` (`buzzprep`). Every push to the production branch deploys again. If the Worker's **Settings → Builds → Git repository** shows **Connect**, the link to GitHub is gone and pushes no longer deploy: connect the repository again there, with the same commands.
 2. Add your subdomain: the Worker's **Settings → Domains & Routes → Add → Custom Domain**, for example `prep.example.com`. Cloudflare creates the DNS record and the certificate. Don't list routes in `wrangler.jsonc`: routes there replace the dashboard's on every deploy.
 3. Run the server at an address of its own, for example `prep-api.example.com`, with `PUBLIC_APP_URL` set to the web app's address, `https://prep.example.com`: the server accepts requests whose `Origin` matches it and builds notification links from it. Either:
    - **On a server with a public IP**: steps 1–3 above, with `prep-api.example.com` as `APP_DOMAIN`.
