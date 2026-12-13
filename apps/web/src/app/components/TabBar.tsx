@@ -2,12 +2,15 @@ import { NavLink } from 'react-router';
 import { cn } from '@/lib/utils';
 import { PRIMARY_NAV, PROFILE_NAV } from './nav-items';
 
-/** The phone tab bar, above the home indicator. */
+/**
+ * The phone tab bar, above the home indicator. It is the last row of the app shell, not a fixed
+ * overlay: only the page above it scrolls, so it can't ride up with Safari's toolbar or bounce.
+ */
 export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t bg-nav backdrop-blur-xl backdrop-saturate-150 safe-bottom safe-x md:hidden"
+      className="relative z-40 shrink-0 border-t bg-background safe-bottom safe-x md:hidden"
     >
       <div className="mx-auto grid h-[58px] max-w-lg grid-cols-5">
         {[...PRIMARY_NAV, PROFILE_NAV].map(({ to, label, icon: Icon, end }) => (

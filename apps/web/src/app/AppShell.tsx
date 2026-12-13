@@ -1,4 +1,5 @@
-import { Outlet } from 'react-router';
+import { useLayoutEffect, useRef } from 'react';
+import { Outlet, useLocation } from 'react-router';
 import { StatusBarBackdrop } from '@/components/StatusBarBackdrop';
 import { NavRail } from './components/NavRail';
 import { Sidebar } from './components/Sidebar';
@@ -10,20 +11,33 @@ import { useOnline } from './hooks/useOnline';
 /**
  * The signed-in layout, one per screen size:
  * - phones: an ink top bar wrapped around the Dynamic Island, the page as a sheet tucked under its
- *   rounded corners, and a tab bar above the home indicator;
+ *   rounded corners, and a tab bar above the home indicator. The shell is exactly one screen tall
+ *   and only the page between the bars scrolls, so neither bar moves when the page scrolls,
+ *   bounces, or Safari's toolbar grows and shrinks;
  * - tablets, and phones held sideways: a narrow ink rail;
  * - laptops and desktops: an ink sidebar with your plan and your account.
  */
 export function AppShell() {
   useNotificationLinks();
   const online = useOnline();
+  const main = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+
+  // On phones the page scrolls inside <main>, which stays mounted: start each page at its top.
+  // A layout effect, so it runs before a page's own effects that scroll somewhere on purpose.
+  useLayoutEffect(() => {
+    main.current?.scrollTo({ top: 0 });
+  }, [pathname]);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-chrome md:flex-row md:bg-background">
+    <div className="flex h-dvh flex-col overflow-hidden bg-chrome md:h-auto md:min-h-dvh md:flex-row md:overflow-visible md:bg-background">
       <TopBar online={online} />
       <NavRail online={online} />
       <Sidebar online={online} />
-      <main className="relative min-w-0 flex-1 bg-background pb-[calc(76px+var(--safe-bottom))] [--app-top:0px] md:rounded-none md:pb-[calc(3rem+var(--safe-bottom))] md:pr-[var(--safe-right)] md:[--app-top:var(--safe-top)]">
+      <main
+        ref={main}
+        className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-background pb-8 [--app-top:0px] md:overflow-visible md:pb-[calc(3rem+var(--safe-bottom))] md:pr-[var(--safe-right)] md:[--app-top:var(--safe-top)]"
+      >
         <Outlet />
       </main>
       <TabBar />
