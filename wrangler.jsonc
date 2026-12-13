@@ -13,6 +13,10 @@
     "binding": "ASSETS",
     // Client-side routes (/schedule, /journal/…) get index.html.
     "not_found_handling": "single-page-application",
+    // Serve /index.html as is. The default (auto-trailing-slash) answers it with a redirect to /,
+    // and the service worker fetches /index.html when its cached copy is missing: Safari refuses a
+    // page a service worker answers with a redirected response.
+    "html_handling": "none",
     // API and MCP calls always reach the Worker, never the index.html fallback.
     "run_worker_first": ["/api/*", "/mcp", "/oauth/*", "/.well-known/oauth-*"],
   },
