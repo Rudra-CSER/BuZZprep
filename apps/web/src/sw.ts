@@ -32,7 +32,10 @@ interface DeclarativeNotification {
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//] }),
+  new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+    // The server's own pages: the API, and the MCP server's sign-in that Claude opens.
+    denylist: [/^\/api\//, /^\/mcp$/, /^\/oauth\//, /^\/\.well-known\//],
+  }),
 );
 
 self.addEventListener('message', (event) => {

@@ -232,6 +232,8 @@ The server itself can't run on Cloudflare Workers: it's a long-running Node.js p
 
 4. Connect the two: the Worker's **Settings → Variables and Secrets → Add**, name `API_ORIGIN`, value `https://prep-api.example.com`. `keep_vars` in `wrangler.jsonc` keeps it across deploys.
 
+The Worker also forwards the MCP server's paths (`/mcp`, `/oauth/*`, `/.well-known/oauth-*`), so **Connect with Claude** works at the web app's address. To use the server's own address instead, set `MCP_PUBLIC_URL=https://prep-api.example.com` on the server. See [MCP.md](MCP.md).
+
 To try the Cloudflare setup locally: `npm run build`, then `npx wrangler dev` serves the app on `http://localhost:8787` (add `--var API_ORIGIN:http://localhost:4000` to reach a local server).
 
 ## Running the scheduler separately

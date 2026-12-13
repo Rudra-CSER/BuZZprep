@@ -6,6 +6,14 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const API_TARGET = process.env.VITE_API_PROXY ?? 'http://localhost:4000';
 
+/** Paths the buZZprep server answers: the API, the MCP server and its OAuth sign-in. */
+const serverProxy = Object.fromEntries(
+  ['/api', '/mcp', '/oauth', '/.well-known/oauth-'].map((path) => [
+    path,
+    { target: API_TARGET, changeOrigin: false },
+  ]),
+);
+
 export default defineConfig({
   plugins: [
     react(),
@@ -66,11 +74,11 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: { '/api': { target: API_TARGET, changeOrigin: false } },
+    proxy: serverProxy,
   },
   preview: {
     port: 4173,
-    proxy: { '/api': { target: API_TARGET, changeOrigin: false } },
+    proxy: serverProxy,
   },
   build: { sourcemap: true, target: 'es2022' },
 });

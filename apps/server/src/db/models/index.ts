@@ -9,6 +9,7 @@ import { DSAProblem } from './dsa-problem.model';
 import { Habit } from './habit.model';
 import { HabitCompletion } from './habit-completion.model';
 import { JournalEntry } from './journal-entry.model';
+import { McpCode, McpConnection, McpToken } from './mcp.model';
 import { LearningTopic } from './learning-topic.model';
 import { LearningTrack } from './learning-track.model';
 import { Notification } from './notification.model';
@@ -50,6 +51,8 @@ export * from './weekly-review.model';
 export * from './habit.model';
 export * from './habit-completion.model';
 export * from './career-application.model';
+// Connected apps (MCP)
+export * from './mcp.model';
 // Background work
 export * from './ai-job.model';
 export * from './ai-usage.model';
@@ -83,6 +86,9 @@ export const USER_OWNED_MODELS: Record<string, Model<any>> = {
   applications: CareerApplication,
   sessions: Session,
   passwordResets: PasswordReset,
+  mcpConnections: McpConnection,
+  mcpCodes: McpCode,
+  mcpTokens: McpToken,
 };
 
 export const ALL_MODELS = [User, ...Object.values(USER_OWNED_MODELS)];

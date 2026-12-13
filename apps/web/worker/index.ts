@@ -5,6 +5,8 @@
  * and the headers from public/_headers. This code runs for /api/* (and for requests no file
  * matched): it forwards API calls to the buZZprep server at API_ORIGIN, and answers 503 while
  * no server is connected, so the app shows a clear message instead of parsing index.html.
+ * The MCP server (/mcp) and its sign-in (/oauth/*, /.well-known/oauth-*) are forwarded too, so
+ * Claude can connect at this site's address.
  */
 
 interface Env {
@@ -17,12 +19,22 @@ interface Env {
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/')) return forwardToServer(request, url, env.API_ORIGIN);
+    if (isServerPath(url.pathname)) return forwardToServer(request, url, env.API_ORIGIN);
     return env.ASSETS.fetch(request);
   },
 };
 
 export default worker;
+
+/** Paths the buZZprep server answers: the API, the MCP server and its OAuth sign-in. */
+function isServerPath(path: string): boolean {
+  return (
+    path.startsWith('/api/') ||
+    path === '/mcp' ||
+    path.startsWith('/oauth/') ||
+    path.startsWith('/.well-known/oauth-')
+  );
+}
 
 async function forwardToServer(request: Request, url: URL, apiOrigin: string | undefined) {
   if (!apiOrigin) {

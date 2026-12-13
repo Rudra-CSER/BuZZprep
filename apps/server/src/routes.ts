@@ -10,6 +10,8 @@ import { configRouter } from './modules/config/config.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import { journalRouter } from './modules/journal/journal.routes';
 import { metaRouter } from './modules/meta/meta.routes';
+import { mcpApiRouter } from './modules/mcp/mcp.routes';
+import type { BuzzprepOAuthProvider } from './modules/mcp/oauth.provider';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
 import { pushRouter } from './modules/notifications/push.routes';
 import { onboardingRouter } from './modules/onboarding/onboarding.routes';
@@ -32,7 +34,7 @@ const noStore: RequestHandler = (_req, res, next) => {
  * Every API route, in one place. Mounted at /api by app.ts.
  * Each module router declares its own paths and whether they need a session.
  */
-export function createApiRouter(ctx: AppContext): Router {
+export function createApiRouter(ctx: AppContext, mcpProvider: BuzzprepOAuthProvider): Router {
   const api = Router();
   api.use(express.json({ limit: '1mb' }));
   api.use(apiLimiter);
@@ -64,6 +66,9 @@ export function createApiRouter(ctx: AppContext): Router {
   api.use('/v1/reminders', remindersRouter(ctx));
   api.use('/v1/notifications', notificationsRouter(ctx));
   api.use('/v1/push', pushRouter(ctx));
+
+  // Connected apps (Claude and other MCP clients): consent page and connection list
+  api.use('/v1/mcp', mcpApiRouter(ctx, mcpProvider));
 
   api.use(notFoundHandler);
   return api;

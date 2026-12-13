@@ -7,6 +7,7 @@ import { useActivePlan, useProfile } from './api';
 import { AboutYouSection } from './components/AboutYouSection';
 import { AccountSection } from './components/AccountSection';
 import { AppearanceSection } from './components/AppearanceSection';
+import { ConnectSection } from './components/ConnectSection';
 import { DataSection } from './components/DataSection';
 import { DeleteAccountSheet } from './components/DeleteAccountSheet';
 import { PasswordSheet } from './components/PasswordSheet';
@@ -32,6 +33,7 @@ export function ProfilePage() {
         <AppearanceSection />
         {profile && <AboutYouSection profile={profile} />}
         {profile && <TimeSection profile={profile} />}
+        <ConnectSection />
         <DataSection />
         <AccountSection
           onChangePassword={() => setPasswordOpen(true)}

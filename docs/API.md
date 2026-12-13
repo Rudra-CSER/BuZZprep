@@ -164,6 +164,18 @@ curl -X POST https://prep.example.com/api/v1/auth/login \
 | POST   | `/notifications/:id/skip`   | Don't send this one reminder.                                                                                                                                                    |
 | POST   | `/notifications/:id/events` | Service worker receipts: `{ type: "delivered" \| "clicked" \| "action", action?, snoozeMinutes?, token }`. Authorised by the signed `token` from the payload, or by the session. |
 
+### Connected apps (MCP)
+
+| Method | Path                        | Description                                                                                  |
+| ------ | --------------------------- | -------------------------------------------------------------------------------------------- |
+| GET    | `/mcp`                      | `{ enabled, url, connections }`: the MCP server address and the apps you've allowed.         |
+| GET    | `/mcp/requests/:id`         | A pending "Allow this app?" request: `{ request: { clientName, redirectHost, expiresAt } }`. |
+| POST   | `/mcp/requests/:id/approve` | Allow it. `{ redirectTo }`: the browser goes there to finish the app's sign-in.              |
+| POST   | `/mcp/requests/:id/deny`    | Refuse it. `{ redirectTo }`.                                                                 |
+| DELETE | `/mcp/connections/:id`      | Disconnect an app: its tokens stop working at once.                                          |
+
+The MCP server itself (`POST /mcp`) and its OAuth endpoints are outside `/api`; see [MCP.md](MCP.md).
+
 ### Dashboard
 
 | Method | Path         | Description                                                                                                                                                                                                              |

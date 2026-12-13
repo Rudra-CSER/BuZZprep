@@ -2,6 +2,7 @@ import type { ResetPasswordInput } from '@buzzprep/shared';
 import type { Types } from 'mongoose';
 import type { Env } from '../../config/env';
 import { PasswordReset, Session, User, type IUser } from '../../db/models';
+import { removeAllConnections } from '../mcp/oauth.provider';
 import { randomToken, sha256 } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import type { Mailer } from '../../lib/mailer';
@@ -83,6 +84,7 @@ export async function resetPassword(input: ResetPasswordInput): Promise<IUser> {
   await Promise.all([
     PasswordReset.deleteMany({ userId: user._id }),
     Session.deleteMany({ userId: user._id }),
+    removeAllConnections(user._id),
   ]);
   return user;
 }

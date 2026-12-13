@@ -63,3 +63,17 @@ export const paginationSchema = z.object({
 export const dateRangeQuerySchema = z
   .object({ from: localDateSchema, to: localDateSchema })
   .refine((v) => v.from <= v.to, { message: '"from" must not be after "to"', path: ['to'] });
+
+/**
+ * The fields of a create schema, for its PATCH schema: `.default()` removed, so that a field
+ * left out of a partial update stays as it is. (Zod 4 still fills defaults inside `.partial()`,
+ * which would reset every omitted field that has a default.)
+ */
+export function withoutDefaults<T extends z.ZodRawShape>(shape: T): T {
+  return Object.fromEntries(
+    Object.entries(shape).map(([key, field]) => [
+      key,
+      field instanceof z.ZodDefault ? field.unwrap() : field,
+    ]),
+  ) as T;
+}

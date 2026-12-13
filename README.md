@@ -69,6 +69,7 @@ iOS delivers web push notifications only to apps added to the Home Screen (iOS 1
 | [Architecture](docs/ARCHITECTURE.md)      | System design, repository structure, key decisions                 |
 | [Data model](docs/DATA_MODEL.md)          | Collections, fields, indexes, retention                            |
 | [API](docs/API.md)                        | REST endpoints and conventions                                     |
+| [Connect with Claude](docs/MCP.md)        | MCP server: connecting Claude, tools, sign-in                      |
 | [Notifications](docs/NOTIFICATIONS.md)    | Delivery pipeline, iOS feasibility analysis, real-device test plan |
 | [Deployment](docs/DEPLOYMENT.md)          | Self-hosting on a subdomain, backups, updates, local development   |
 | [Roadmap](docs/ROADMAP.md)                | Phases, current status, technical debt                             |

@@ -84,3 +84,28 @@ export function exportConfig() {
 export function exportAccountData() {
   return download('/v1/account/export', 'buzzprep-export.json');
 }
+
+// ── Connected apps (Claude and other MCP clients) ────────────────────────────
+
+export interface McpConnection {
+  id: string;
+  clientName: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export function useMcpInfo() {
+  return useQuery({
+    queryKey: ['mcp'],
+    queryFn: () =>
+      api<{ enabled: boolean; url: string | null; connections: McpConnection[] }>('/v1/mcp'),
+  });
+}
+
+export function useDisconnectApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/v1/mcp/connections/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['mcp'] }),
+  });
+}
