@@ -8,7 +8,7 @@ import { PRIMARY_NAV } from './nav-items';
 /** Tablets and phones held sideways: a narrow ink rail, clear of the Dynamic Island's side. */
 export function NavRail({ online }: { online: boolean }) {
   return (
-    <aside className="chrome sticky top-0 hidden h-dvh w-[calc(5.5rem+var(--safe-left))] shrink-0 flex-col items-center pb-[calc(var(--safe-bottom)+1rem)] pl-[var(--safe-left)] pt-[calc(var(--safe-top)+1rem)] md:flex lg:hidden">
+    <aside className="chrome sticky top-0 hidden h-[var(--app-height)] w-[calc(5.5rem+var(--safe-left))] shrink-0 flex-col items-center pb-[calc(var(--safe-bottom)+1rem)] pl-[var(--safe-left)] pt-[calc(var(--safe-top)+1rem)] md:flex lg:hidden">
       <Link to="/" aria-label="buZZprep home" className="mb-6 rounded-[12px] short:mb-3">
         <Logo decorative className="size-10 rounded-[11px]" />
       </Link>

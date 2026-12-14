@@ -90,6 +90,8 @@
   --safe-left: env(safe-area-inset-left, 0px);
   /* What content must clear at the top; the app shell lowers it when its top bar already does. */
   --app-top: var(--safe-top);
+  /* The height of the screen the app fills; lib/viewport.ts corrects it on some iPhones. */
+  --app-height: 100dvh;
 
   /*
    * Night: the journal's wind-down screen, the same in both themes. Deep ink with warm,
@@ -258,6 +260,22 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+/*
+ * While the phone layout is on screen, whatever the system shows around the app takes the bars'
+ * colours: the navigation ink at the top (iOS blends the strip under the status bar with the
+ * page's background) and the tab bar's colour at the bottom, so no edge ever shows a different
+ * colour, on any phone.
+ */
+@media (width < 48rem) {
+  html.phone-shell {
+    background-color: var(--chrome);
+    background-image: linear-gradient(to bottom, transparent 50%, var(--background) 50%);
+  }
+  html.phone-shell body {
+    background: transparent;
   }
 }
 
