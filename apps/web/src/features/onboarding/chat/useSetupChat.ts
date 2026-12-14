@@ -43,11 +43,10 @@ const FIELD_KEYS = new Set<string>(SETUP_FIELD_KEYS);
 /** What to ask suggestions for, once the goal (and for a career switch, the field) is known. */
 function suggestRequest(f: SetupFacts, timezone: string): SuggestRequest | null {
   if (!f.templateKey) return null;
+  // The role (or skill) when known; else the goal's own words, so ideas come from the first
+  // keywords the person gives ("cyber security"), without waiting for a role.
   const focus = f.targetRole ?? f.skillName;
-  if (!focus && (f.templateKey === 'career_transition' || f.templateKey === 'new_skill')) {
-    return null;
-  }
-  if (!focus && !f.goalTitle) return null;
+  if (!focus && !f.goalTitle?.trim()) return null;
   return {
     templateKey: f.templateKey,
     // One request per goal: the role (or skill) when known, else the goal's title.
@@ -188,7 +187,7 @@ export function useSetupChat({
   /** The suggestions request in flight or failed (shown under the conversation). */
   const [suggesting, setSuggesting] = useState<{
     key: string;
-    status: 'loading' | 'error';
+    status: 'loading' | 'error' | 'empty';
     error?: string;
   } | null>(null);
   const [pending, setPending] = useState(false);
@@ -279,14 +278,25 @@ export function useSetupChat({
       if (shown && shown.status !== 'open' && shown.templateKey === (request.templateKey ?? null)) {
         return;
       }
+      // A role the card already offered needs no new card (and no new AI call).
+      const role = request.targetRole?.trim().toLowerCase();
+      if (
+        role &&
+        shown?.templateKey === (request.templateKey ?? null) &&
+        shown.data.roles.some((r) => r.trim().toLowerCase() === role)
+      ) {
+        return;
+      }
     }
     const pending = { key, status: 'loading' as const };
     suggestingRef.current = pending;
     setSuggesting(pending);
     fetchGoalSuggestions(request).then(
       (data) => {
-        suggestingRef.current = null;
-        setSuggesting(null);
+        // Nothing for vague words: say so, so the person knows to name a role or field.
+        const empty = data.field ? null : { key, status: 'empty' as const };
+        suggestingRef.current = empty;
+        setSuggesting(empty);
         setState((s) => ({
           ...s,
           suggestions: data.field

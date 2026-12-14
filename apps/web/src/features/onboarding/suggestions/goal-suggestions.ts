@@ -7,6 +7,8 @@ import type { Answers } from '../types';
 export interface SuggestionsState {
   /** Which goal the suggestions are for (see requestKey). */
   key: string | null;
+  /** The request the suggestions were made for. */
+  request: SuggestRequest | null;
   status: 'idle' | 'loading' | 'ready' | 'error';
   data: CareerSuggestions | null;
   error: string | null;
@@ -51,4 +53,20 @@ export function suggestRequestFrom(a: Answers): SuggestRequest {
     companies: [...(a.goal.targetCompanies ?? []), ...(a.goal.stretchCompanies ?? [])],
     timezone: a.timezone || browserTimeZone(),
   };
+}
+
+/**
+ * Whether the suggestions on hand still fit the answers: the same goal, or one the person took
+ * from the suggestions themselves (picking a suggested role mustn't make them disappear).
+ */
+export function suggestionsFit(state: SuggestionsState, request: SuggestRequest): boolean {
+  if (state.key === requestKey(request)) return true;
+  const was = state.request;
+  if (state.status !== 'ready' || !state.data || !was) return false;
+  if ((was.templateKey ?? '') !== (request.templateKey ?? '')) return false;
+  if (sameWords(was.skillName) !== sameWords(request.skillName)) return false;
+  const offered = new Set([...state.data.roles, state.data.goalTitle].map(sameWords));
+  const ok = (before?: string, now?: string) =>
+    !sameWords(now) || sameWords(now) === sameWords(before) || offered.has(sameWords(now));
+  return ok(was.goal, request.goal) && ok(was.targetRole, request.targetRole);
 }

@@ -1,8 +1,9 @@
 import { expandCompanyGroup, getTemplate, toggleCompany } from '@buzzprep/shared';
 import { RotateCcw, Sparkles } from 'lucide-react';
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import type { Answers, Update } from '../types';
-import { requestKey, suggestRequestFrom, useGoalSuggestions } from './goal-suggestions';
+import { suggestionsFit, suggestRequestFrom, useGoalSuggestions } from './goal-suggestions';
 import { SuggestChip, SuggestRow } from './SuggestChip';
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -14,22 +15,48 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  */
 export function GoalSuggestionsPanel({ a, u }: { a: Answers; u: Update }) {
   const ctx = useGoalSuggestions();
-  if (!ctx?.available) return null;
   const request = suggestRequestFrom(a);
-  const canAsk = !!(request.goal || request.targetRole);
+  const focus = request.targetRole || request.goal || '';
+  const canAsk = focus.length > 0;
+  // Only once the person has written their own goal or role, not the template's default words.
+  const template = getTemplate(a.templateKey);
+  const ownWords =
+    (!!request.targetRole && request.targetRole !== template.defaultRole) ||
+    (!!request.goal && request.goal !== template.defaultGoalTitle);
+  const autoReady =
+    !!ctx?.available && ctx.state.status === 'idle' && ownWords && focus.trim().length >= 3;
+  const load = ctx?.load;
+  // Suggest once by itself, a moment after the person stops typing their goal or role, so they
+  // see ideas without having to find the button. Later changes wait for a tap, to save AI calls.
+  useEffect(() => {
+    if (!autoReady || !load) return;
+    const t = window.setTimeout(() => load(suggestRequestFrom(a)), 1200);
+    return () => window.clearTimeout(t);
+  }, [autoReady, a, load]);
+
+  if (!ctx?.available) return null;
   const { state } = ctx;
-  const current = state.key === requestKey(request);
+  const fits = suggestionsFit(state, request);
   const target = a.goal.targetCompanies ?? [];
   const stretch = a.goal.stretchCompanies ?? [];
   const setGoal = (patch: Partial<Answers['goal']>) => u({ goal: { ...a.goal, ...patch } });
+  const hasData = state.status === 'ready' && !!state.data;
 
-  if (!current || state.status === 'idle') {
+  if (state.status === 'loading') {
+    return (
+      <p className="flex items-center gap-2 text-[14px] text-muted-foreground" aria-live="polite">
+        <Sparkles aria-hidden className="size-4 animate-pulse text-primary" />
+        Finding roles and companies for {state.request?.targetRole || state.request?.goal || focus}…
+      </p>
+    );
+  }
+  if (state.status === 'idle' || (!fits && !hasData)) {
     return (
       <div className="grid gap-1.5">
         <Button
           variant="tinted"
           onClick={() => ctx.load(request)}
-          disabled={!canAsk || state.status === 'loading'}
+          disabled={!canAsk}
           className="w-fit"
         >
           <Sparkles /> {state.key ? 'Suggest again for this goal' : 'Suggest roles and companies'}
@@ -40,14 +67,6 @@ export function GoalSuggestionsPanel({ a, u }: { a: Answers; u: Update }) {
             : 'Write your goal or a target role first.'}
         </p>
       </div>
-    );
-  }
-  if (state.status === 'loading') {
-    return (
-      <p className="flex items-center gap-2 text-[14px] text-muted-foreground" aria-live="polite">
-        <Sparkles aria-hidden className="size-4 animate-pulse text-primary" />
-        Finding roles and companies for {request.targetRole || request.goal}…
-      </p>
     );
   }
   if (state.status === 'error' || !state.data) {
@@ -64,14 +83,20 @@ export function GoalSuggestionsPanel({ a, u }: { a: Answers; u: Update }) {
   const s = state.data;
   if (!s.field) {
     return (
-      <p className="text-[14px] text-muted-foreground">
-        No suggestions for that goal. Try naming a role or field, like “SOC analyst” or “Data
-        science”.
-      </p>
+      <div className="grid gap-2">
+        <p className="text-[14px] text-muted-foreground">
+          No suggestions for that goal yet. Try naming a role or field, like “SOC analyst” or “Data
+          science”.
+        </p>
+        {!fits && canAsk && (
+          <Button size="sm" variant="tinted" className="w-fit" onClick={() => ctx.load(request)}>
+            <Sparkles /> Suggest for “{focus}”
+          </Button>
+        )}
+      </div>
     );
   }
   const subjectsLater = s.subjects.length > 0;
-  const template = getTemplate(a.templateKey);
   const placeholder = template.tracks.find((t) => t.ref === template.genericTrack)?.title;
   return (
     <section
@@ -85,9 +110,10 @@ export function GoalSuggestionsPanel({ a, u }: { a: Answers; u: Update }) {
         <button
           type="button"
           onClick={() => ctx.load(request)}
-          className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          disabled={!canAsk}
+          className="shrink-0 text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
         >
-          Suggest again
+          {fits ? 'Suggest again' : `Suggest for “${focus}”`}
         </button>
       </div>
       {s.goalTitle && !same(s.goalTitle, a.goal.title) && (
