@@ -126,7 +126,7 @@ export function FocusPage() {
 
   if (!data) {
     return (
-      <div className="fixed inset-x-0 top-0 z-50 h-dvh bg-background px-6 pt-[max(var(--safe-top),2.5rem)]">
+      <div className="fixed inset-x-0 top-0 z-50 h-[var(--app-height)] bg-background px-6 pt-[max(var(--safe-top),2.5rem)]">
         <Skeleton className="mx-auto h-80 w-full max-w-md rounded-[20px]" />
       </div>
     );
@@ -197,7 +197,7 @@ export function FocusPage() {
     <div
       // Sized by the screen's own height (dvh) and scrollable as a last resort, so the controls
       // stay reachable however the phone is turned.
-      className="fixed inset-x-0 top-0 z-50 flex h-dvh flex-col overflow-y-auto overscroll-contain bg-background pt-[max(var(--safe-top),0.75rem)] safe-x"
+      className="fixed inset-x-0 top-0 z-50 flex h-[var(--app-height)] flex-col overflow-y-auto overscroll-contain bg-background pt-[max(var(--safe-top),0.75rem)] safe-x"
       style={catVar(o.category)}
       onPointerDown={onFirstTap}
     >
